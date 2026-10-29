@@ -20,7 +20,8 @@ public class ExecutionResult
 }
 
 /// <summary>
-/// 定时调度服务 - 管理屏幕定时开关任务
+/// 定时调度服务 - 管理屏幕定时开关任务。
+/// 两个壳（net8 / net48）共用本类；具体屏幕控制差异在 ScreenControlService 内按 TFM 分叉。
 /// </summary>
 public class SchedulerService
 {
@@ -30,8 +31,8 @@ public class SchedulerService
     public ObservableCollection<ScheduleItem> Schedules { get; } = new();
 
     /// <summary>
-    /// 屏幕控制执行完毕事件，参数：(来源, 动作, 任务名或 null, 成功标记, 消息)
-    /// 订阅者负责写入历史记录
+    /// 屏幕控制执行完毕事件，参数：(来源, 动作, 任务名或 null, 成功标记, 消息)。
+    /// 订阅者负责写入历史记录。
     /// </summary>
     public event Action<HistorySource, ScheduleAction, string?, bool, string?>? Executed;
 
@@ -57,61 +58,40 @@ public class SchedulerService
         catch { /* 日志失败不影响主流程 */ }
     }
 
-    /// <summary>
-    /// 添加定时任务
-    /// </summary>
     public void AddSchedule(ScheduleItem schedule)
     {
         Schedules.Add(schedule);
-        if (schedule.Enabled)
-        {
-            StartTimer(schedule);
-        }
+        if (schedule.Enabled) StartTimer(schedule);
     }
 
-    /// <summary>
-    /// 删除定时任务
-    /// </summary>
     public void RemoveSchedule(ScheduleItem schedule)
     {
         StopTimer(schedule);
         Schedules.Remove(schedule);
     }
 
-    /// <summary>
-    /// 更新定时任务（时间或动作变更后重新调度）
-    /// </summary>
+    /// <summary>更新定时任务（时间或动作变更后重新调度）</summary>
     public void UpdateSchedule(ScheduleItem schedule)
     {
-        if (schedule.Enabled)
-            StartTimer(schedule);
-        else
-            StopTimer(schedule);
+        // StartTimer 内部会先 StopTimer，这里按启用状态二选一即可
+        if (schedule.Enabled) StartTimer(schedule);
+        else StopTimer(schedule);
     }
 
-    /// <summary>
-    /// 切换定时任务启用状态
-    /// </summary>
     public void ToggleSchedule(ScheduleItem schedule, bool enabled)
     {
         schedule.Enabled = enabled;
-        if (enabled)
-            StartTimer(schedule);
-        else
-            StopTimer(schedule);
+        if (enabled) StartTimer(schedule);
+        else StopTimer(schedule);
     }
 
-    /// <summary>
-    /// 立即执行一次定时任务（手动触发测试用）
-    /// </summary>
+    /// <summary>立即执行一次定时任务（手动触发测试用）</summary>
     public void ExecuteNow(ScheduleItem schedule)
     {
         Execute(schedule.Action, HistorySource.Schedule, schedule.Name);
     }
 
-    /// <summary>
-    /// 执行屏幕控制（手动入口，托盘菜单 / 立即开/关屏按钮共用）
-    /// </summary>
+    /// <summary>执行屏幕控制（手动入口，托盘菜单 / 立即开/关屏按钮共用）</summary>
     public void Execute(ScheduleAction action, HistorySource source, string? scheduleName)
     {
         ExecutionResult result;
@@ -123,7 +103,6 @@ public class SchedulerService
         }
         catch (Exception ex)
         {
-            // 任何异常都包装为失败结果，不让 UI 崩
             result = new ExecutionResult
             {
                 Action = action,
@@ -140,9 +119,8 @@ public class SchedulerService
         StopTimer(schedule);
 
         var now = DateTime.Now;
-        var target = DateTime.Today.Add(schedule.Time);
-        if (target <= now)
-            target = target.AddDays(1);
+        var target = DateTime.Today.Add(new TimeSpan(schedule.Hour, schedule.Minute, 0));
+        if (target <= now) target = target.AddDays(1);
 
         var dueTime = target - now;
         var period = TimeSpan.FromDays(1); // 每天重复
@@ -173,15 +151,31 @@ public class SchedulerService
             schedule.Timer = null;
         }
     }
+
+    // 公开的开关接口（Win7 版历史调用保留）
+    public void EnableSchedule(ScheduleItem schedule)
+    {
+        if (schedule == null || !schedule.Enabled) return;
+        StartTimer(schedule);
+    }
+
+    public void DisableSchedule(ScheduleItem schedule)
+    {
+        if (schedule == null) return;
+        StopTimer(schedule);
+    }
 }
 
 /// <summary>
-/// 定时任务项（支持属性变化通知）
+/// 定时任务项（支持属性变化通知）。
+/// 统一时间模型为 Hour + Minute（直观、与 JSON 存储一致）；
+/// TimeSpan 类型的 <see cref="Time"/> 仅作兼容访问器，不参与序列化。
 /// </summary>
 public class ScheduleItem : INotifyPropertyChanged
 {
     private string _name = "";
-    private TimeSpan _time;
+    private int _hour;
+    private int _minute;
     private ScheduleAction _action;
     private bool _enabled = true;
 
@@ -193,10 +187,34 @@ public class ScheduleItem : INotifyPropertyChanged
         set { if (_name != value) { _name = value; OnPropertyChanged(); } }
     }
 
-    public TimeSpan Time
+    public int Hour
     {
-        get => _time;
-        set { if (_time != value) { _time = value; OnPropertyChanged(); OnPropertyChanged(nameof(NextFireText)); } }
+        get => _hour;
+        set
+        {
+            if (_hour != value)
+            {
+                _hour = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(Time));
+                OnPropertyChanged(nameof(NextFireText));
+            }
+        }
+    }
+
+    public int Minute
+    {
+        get => _minute;
+        set
+        {
+            if (_minute != value)
+            {
+                _minute = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(Time));
+                OnPropertyChanged(nameof(NextFireText));
+            }
+        }
     }
 
     public ScheduleAction Action
@@ -208,25 +226,39 @@ public class ScheduleItem : INotifyPropertyChanged
     public bool Enabled
     {
         get => _enabled;
-        set { if (_enabled != value) { _enabled = value; OnPropertyChanged(); OnPropertyChanged(nameof(NextFireText)); } }
+        set
+        {
+            if (_enabled != value)
+            {
+                _enabled = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(NextFireText));
+            }
+        }
     }
 
-    public string RepeatDays { get; set; } = ""; // 逗号分隔的星期几 (1-7)
-
-    /// <summary>下次执行时间的简短描述（用于界面提示，如"明天 07:50"），仅供显示用</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
+    /// <summary>下次执行时间的简短描述（如"明天 07:50"），仅供显示用，不序列化</summary>
+    [Newtonsoft.Json.JsonIgnore]
     public string NextFireText
     {
         get
         {
             if (!_enabled) return "已停用";
             var now = DateTime.Now;
-            var target = DateTime.Today.Add(_time);
+            var target = DateTime.Today.Add(new TimeSpan(_hour, _minute, 0));
             if (target <= now) target = target.AddDays(1);
             if (target.Date == DateTime.Today.AddDays(1).Date)
                 return "明天 " + target.ToString("HH:mm");
             return "今天 " + target.ToString("HH:mm");
         }
+    }
+
+    /// <summary>兼容访问器：以 TimeSpan 形式读写 Hour/Minute，不参与序列化。</summary>
+    [Newtonsoft.Json.JsonIgnore]
+    public TimeSpan Time
+    {
+        get => new TimeSpan(_hour, _minute, 0);
+        set { Hour = value.Hours; Minute = value.Minutes; }
     }
 
     internal System.Threading.Timer? Timer { get; set; }

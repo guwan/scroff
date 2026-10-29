@@ -14,17 +14,14 @@ namespace Scroff.Services;
 ///
 /// 检测策略（双保险）：
 /// 1. 订阅 OS 的 <see cref="NetworkChange.NetworkAvailabilityChanged"/> 事件（网卡状态变化瞬间触发）
-/// 2. 10 秒间隔轮询（兜底"网卡显示已连但实际无流量"，比如连上 WiFi 但未通过认证）
+/// 2. 轮询（兜底"网卡显示已连但实际无流量"，比如连上 WiFi 但未通过认证）
 ///
-/// 联网判断：
-/// 1. 至少有一张非回环网卡 OperationalStatus == Up
-/// 2. Ping 公共 DNS（114.114.114.114）3 秒超时，验证"链路 up + 实际有外网"
+/// 联网判断：至少一张非回环网卡 Up，且 Ping 配置目标可达。
 ///
-/// 重连策略（按顺序尝试）：
-/// 1. <c>netsh wlan connect name=&lt;profile&gt;</c> —— 重连最近一次保存的 WiFi profile
-/// 2. <c>netsh interface set interface "Wi-Fi" disable</c> + <c>enable</c> —— 重置无线网卡驱动
-/// 3. 失败后退避：30s 后再试一次，连续失败 3 次后等 5 分钟再试
-/// 成功后写"网络恢复"历史，失败写"重连失败"历史。
+/// 重连策略（按顺序）：
+/// 1. netsh wlan connect name=&lt;profile&gt; 重连最近 WiFi profile
+/// 2. netsh interface set interface disable/enable 重置无线网卡
+/// 3. 失败退避：30s 起指数退避，上限 5 分钟
 /// </summary>
 public class NetworkMonitorService : IDisposable
 {
@@ -35,7 +32,7 @@ public class NetworkMonitorService : IDisposable
     private bool _disposed;
     private DateTime _lastReconnectAttempt = DateTime.MinValue;
     private int _consecutiveFailures = 0;
-    private readonly object _stateLock = new object();
+    private readonly object _stateLock = new();
 
     /// <summary>当前网络状态（最近一次检测结果）</summary>
     public bool IsOnline => _isOnline;
@@ -73,13 +70,8 @@ public class NetworkMonitorService : IDisposable
         catch { /* 任何异常吞掉，避免线程池任务异常终止 */ }
     }
 
-    /// <summary>
-    /// 主动触发一次检测（UI 调试按钮 / 立即检测网络时调用）
-    /// </summary>
-    public void CheckNow()
-    {
-        PollSafe();
-    }
+    /// <summary>主动触发一次检测（UI 调试按钮 / 立即检测网络时调用）</summary>
+    public void CheckNow() => PollSafe();
 
     private void Poll()
     {
@@ -92,21 +84,18 @@ public class NetworkMonitorService : IDisposable
                 _isOnline = online;
                 if (!online)
                 {
-                    // 新发生的断网
                     RecordAndNotify(ScheduleAction.NetworkDisconnected, "检测到网络断开", success: true);
-                    // 立即尝试一次重连（不等退避）
-                    TryReconnect(allowSpam: true);
+                    TryReconnect(allowSpam: true); // 立即尝试一次重连
                 }
                 else
                 {
-                    // 从断网恢复
                     _consecutiveFailures = 0;
                     RecordAndNotify(ScheduleAction.NetworkReconnected, "网络已恢复", success: true);
                 }
             }
             else if (!online)
             {
-                // 持续断网中：到退避间隔后再试一次
+                // 持续断网中：到退避间隔后再试
                 var sinceLast = DateTime.Now - _lastReconnectAttempt;
                 if (sinceLast >= ReconnectBackoff())
                 {
@@ -118,7 +107,7 @@ public class NetworkMonitorService : IDisposable
 
     private TimeSpan ReconnectBackoff()
     {
-        // 第 1 次重连：立即；第 2 次：30s；后续每次翻倍，上限 5 分钟
+        // 第 1 次重连立即；第 2 次 30s；后续翻倍，上限 5 分钟
         if (_consecutiveFailures <= 1) return TimeSpan.FromSeconds(30);
         var seconds = Math.Min(30 * (int)Math.Pow(2, _consecutiveFailures - 1), 300);
         return TimeSpan.FromSeconds(seconds);
@@ -126,14 +115,12 @@ public class NetworkMonitorService : IDisposable
 
     private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
     {
-        // OS 事件触发后立刻跑一次检测（OS 事件自身不告诉你"现在能不能上外网"）
         PollSafe();
     }
 
-    /// <summary>真实外网连通性：网卡 Up + Ping 配置目标（默认内网主机）</summary>
+    /// <summary>真实外网连通性：网卡 Up + Ping 配置目标</summary>
     private bool CheckOnline()
     {
-        // 1) 网卡层
         NetworkInterface? anyUp = null;
         try
         {
@@ -146,10 +133,8 @@ public class NetworkMonitorService : IDisposable
 
         if (anyUp == null) return false;
 
-        // 2) 实际可达性：Ping 配置目标（内网/公网 IP，由用户配置决定）
-        // 优先尝试 IP（无 DNS 解析延迟），不行再退到主机名
         var target = _settings.PingTarget;
-        if (string.IsNullOrWhiteSpace(target)) return true; // 没配置目标时只看网卡 Up
+        if (string.IsNullOrWhiteSpace(target)) return true; // 未配置目标时只看网卡 Up
 
         try
         {
@@ -165,11 +150,10 @@ public class NetworkMonitorService : IDisposable
 
     private void TryReconnect(bool allowSpam)
     {
-        // 防止短时间内重连风暴（断网瞬间会连发）
         if (!allowSpam)
         {
             var sinceLast = DateTime.Now - _lastReconnectAttempt;
-            if (sinceLast < TimeSpan.FromSeconds(15)) return;
+            if (sinceLast < TimeSpan.FromSeconds(15)) return; // 防重连风暴
         }
 
         _lastReconnectAttempt = DateTime.Now;
@@ -209,7 +193,6 @@ public class NetworkMonitorService : IDisposable
             detail += $", reset '{wifiName}' failed";
         }
 
-        // 所有方案都失败
         RecordAndNotify(ScheduleAction.NetworkReconnectFailed,
             $"第 {_consecutiveFailures} 次重连失败（{detail}）", success: false);
     }
@@ -220,7 +203,6 @@ public class NetworkMonitorService : IDisposable
         try
         {
             if (!RunNetsh("wlan show interfaces", out var output, out _, 5000)) return null;
-            // 输出形如 "    Profile     : MyHomeWiFi"
             var match = Regex.Match(output, @"Profile\s*:\s*(.+)");
             return match.Success ? match.Groups[1].Value.Trim() : null;
         }
@@ -235,13 +217,14 @@ public class NetworkMonitorService : IDisposable
             var nic = NetworkInterface.GetAllNetworkInterfaces()
                 .FirstOrDefault(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211
                                   && n.OperationalStatus == OperationalStatus.Up
-                                  && !n.Name.Contains("Virtual", StringComparison.OrdinalIgnoreCase));
+                                  // net48 的 string.Contains 没有 StringComparison 重载，用 IndexOf 兼容
+                                  && n.Name.IndexOf("Virtual", StringComparison.OrdinalIgnoreCase) < 0);
             return nic?.Name;
         }
         catch { return null; }
     }
 
-    /// <summary>同步执行 netsh 命令，返回 exit code + 输出</summary>
+    /// <summary>同步执行 netsh 命令，返回是否成功 + 输出</summary>
     private static bool RunNetsh(string arguments, out string stdout, out string stderr, int timeoutMs)
     {
         stdout = "";
@@ -289,11 +272,9 @@ public class NetworkMonitorService : IDisposable
             Message = message
         };
 
-        // 1) 持久化（线程安全，内部有 lock）
         try { _storage.AppendHistory(entry); }
         catch { /* 落库失败不影响 UI 通知 */ }
 
-        // 2) 通知订阅者（通常在 UI 线程上执行，订阅者自行 Dispatcher.Invoke）
         try { NetworkEvent?.Invoke(action, message); }
         catch { /* 订阅者异常不影响 */ }
     }

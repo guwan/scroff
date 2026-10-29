@@ -6,7 +6,8 @@ namespace Scroff.Services;
 
 /// <summary>
 /// 系统托盘服务：基于 WinForms NotifyIcon。
-/// 负责在关闭主窗时把程序隐藏到系统托盘，提供"显示主窗口 / 立即开/关屏 / 退出"菜单。
+/// 负责在关闭/最小化主窗时把程序隐藏到系统托盘，
+/// 提供"显示主窗口 / 立即开/关屏 / 退出"菜单。
 /// </summary>
 public class TrayService : IDisposable
 {
@@ -64,9 +65,7 @@ public class TrayService : IDisposable
         _notifyIcon.ContextMenuStrip = menu;
     }
 
-    /// <summary>
-    /// 显示气泡通知（自动消失）
-    /// </summary>
+    /// <summary>显示气泡通知（自动消失）</summary>
     public void ShowBalloon(string title, string text, ToolTipIcon icon = ToolTipIcon.Info)
     {
         if (_disposed) return;
@@ -80,9 +79,7 @@ public class TrayService : IDisposable
         catch { /* 气泡通知失败不影响主流程 */ }
     }
 
-    /// <summary>
-    /// 更新鼠标悬停时的提示文本
-    /// </summary>
+    /// <summary>更新鼠标悬停时的提示文本</summary>
     public void SetText(string text)
     {
         if (_disposed) return;

@@ -1,5 +1,5 @@
 using System;
-using System.Text.Json.Serialization;
+using System.Text;
 
 namespace Scroff.Services;
 
@@ -44,7 +44,7 @@ public class HistoryEntry
 
     // ===== 便于 XAML 绑定的展示属性（不序列化） =====
 
-    [JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
     public string ActionText => Action switch
     {
         ScheduleAction.ScreenOff => "关闭屏幕",
@@ -55,7 +55,7 @@ public class HistoryEntry
         _ => Action.ToString()
     };
 
-    [JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
     public string SourceText => Source switch
     {
         HistorySource.Schedule => "定时",
@@ -64,14 +64,14 @@ public class HistoryEntry
         _ => Source.ToString()
     };
 
-    [JsonIgnore]
-    public string DisplayName =>
+    [Newtonsoft.Json.JsonIgnore]
+    public string? DisplayName =>
         string.IsNullOrWhiteSpace(ScheduleName) ? "—" : ScheduleName;
 
-    [JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
     public string TimeText => Timestamp.ToString("yyyy-MM-dd HH:mm:ss");
 
-    [JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
     public string StatusText => Action switch
     {
         ScheduleAction.NetworkDisconnected => "已断开",
@@ -80,7 +80,7 @@ public class HistoryEntry
         _ => Success ? "成功" : "失败"
     };
 
-    [JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
     public string StatusColorHex => Action switch
     {
         ScheduleAction.NetworkDisconnected => "#E5A23B",   // 橙

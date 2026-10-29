@@ -1,4 +1,4 @@
-# Scroff Win7 构建脚本
+﻿﻿# Scroff Win7 构建脚本
 # 自动定位 MSBuild 并构建 32 位 .NET Framework 4.8 版本（Win7/8/10 兼容）
 #
 # 用法：
@@ -78,10 +78,26 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-$output = Join-Path $projectRoot "windows\win7\bin\$Platform\$Configuration"
-if (-not (Test-Path $output)) {
-    $output = Join-Path $projectRoot "windows\win7\bin\$Configuration"
+# SDK 风格工程的输出路径含 TFM 子目录(net48)，直接按 Scroff.exe 定位真实产物目录
+$candidateRoots = @(
+    (Join-Path $projectRoot "windows\win7\bin\$Platform\$Configuration"),
+    (Join-Path $projectRoot "windows\win7\bin\$Configuration")
+)
+$builtExe = $candidateRoots |
+    ForEach-Object { Join-Path $_ "net48\Scroff.exe" } |
+    Where-Object { Test-Path $_ } |
+    Select-Object -First 1
+if (-not $builtExe) {
+    $builtExe = $candidateRoots |
+        ForEach-Object { Join-Path $_ "Scroff.exe" } |
+        Where-Object { Test-Path $_ } |
+        Select-Object -First 1
 }
+if (-not $builtExe) {
+    Write-Error "构建已完成，但未在输出目录找到 Scroff.exe，请检查工程输出路径。"
+    exit 1
+}
+$output = Split-Path $builtExe -Parent
 
 Write-Host ""
 Write-Host "构建成功！" -ForegroundColor Green

@@ -1,11 +1,6 @@
 <Application x:Class="Scroff.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Application.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <!-- Material Design 或自定义主题可在此引入 -->
-            </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
-    </Application.Resources>
+    <!-- 不设 StartupUri：由 AppBootstrapper 手动创建共享内核里的 MainWindow -->
+    <Application.Resources/>
 </Application>

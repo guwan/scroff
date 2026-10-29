@@ -10,9 +10,7 @@ using Color = System.Windows.Media.Color;
 
 namespace Scroff.Converters;
 
-/// <summary>
-/// ScheduleAction 枚举转显示文本
-/// </summary>
+/// <summary>ScheduleAction 枚举转显示文本</summary>
 public class ScheduleActionToTextConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
@@ -33,14 +31,10 @@ public class ScheduleActionToTextConverter : IValueConverter
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        throw new NotImplementedException();
-    }
+        => throw new NotImplementedException();
 }
 
-/// <summary>
-/// ScheduleAction 枚举转颜色
-/// </summary>
+/// <summary>ScheduleAction 枚举转颜色</summary>
 public class ScheduleActionToColorConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
@@ -49,11 +43,11 @@ public class ScheduleActionToColorConverter : IValueConverter
         {
             return action switch
             {
-                ScheduleAction.ScreenOff => new SolidColorBrush(Color.FromRgb(0xE5, 0x48, 0x4D)), // 红
-                ScheduleAction.ScreenOn => new SolidColorBrush(Color.FromRgb(0x30, 0xA4, 0x6E)),  // 绿
-                ScheduleAction.NetworkDisconnected => new SolidColorBrush(Color.FromRgb(0xE5, 0xA2, 0x3B)), // 橙
-                ScheduleAction.NetworkReconnected => new SolidColorBrush(Color.FromRgb(0x30, 0xA4, 0x6E)),  // 绿
-                ScheduleAction.NetworkReconnectFailed => new SolidColorBrush(Color.FromRgb(0xE5, 0x48, 0x4D)), // 红
+                ScheduleAction.ScreenOff => new SolidColorBrush(Color.FromRgb(0xE5, 0x48, 0x4D)),
+                ScheduleAction.ScreenOn => new SolidColorBrush(Color.FromRgb(0x30, 0xA4, 0x6E)),
+                ScheduleAction.NetworkDisconnected => new SolidColorBrush(Color.FromRgb(0xE5, 0xA2, 0x3B)),
+                ScheduleAction.NetworkReconnected => new SolidColorBrush(Color.FromRgb(0x30, 0xA4, 0x6E)),
+                ScheduleAction.NetworkReconnectFailed => new SolidColorBrush(Color.FromRgb(0xE5, 0x48, 0x4D)),
                 _ => new SolidColorBrush(Colors.Gray)
             };
         }
@@ -61,77 +55,49 @@ public class ScheduleActionToColorConverter : IValueConverter
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        throw new NotImplementedException();
-    }
+        => throw new NotImplementedException();
 }
 
-/// <summary>
-/// 布尔值转开关文本
-/// </summary>
+/// <summary>布尔值转开关文本</summary>
 public class BoolToOnOffConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (value is bool enabled)
-        {
-            return enabled ? "已启用" : "已禁用";
-        }
+        if (value is bool enabled) return enabled ? "已启用" : "已禁用";
         return "";
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        throw new NotImplementedException();
-    }
+        => throw new NotImplementedException();
 }
 
-/// <summary>
-/// 布尔值转 Visibility（true=Visible, false=Collapsed）
-/// </summary>
+/// <summary>布尔值转 Visibility（true=Visible, false=Collapsed）</summary>
 public class BoolToVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (value is bool b)
-        {
-            return b ? Visibility.Visible : Visibility.Collapsed;
-        }
+        if (value is bool b) return b ? Visibility.Visible : Visibility.Collapsed;
         return Visibility.Collapsed;
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        if (value is Visibility v)
-        {
-            return v == Visibility.Visible;
-        }
-        return false;
-    }
+        => value is Visibility v && v == Visibility.Visible;
 }
 
-/// <summary>
-/// 编辑模式标题：true=编辑定时任务, false=添加定时任务
-/// </summary>
+/// <summary>编辑模式标题：true=编辑定时任务, false=添加定时任务</summary>
 public class EditModeToTitleConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (value is bool isEditing)
-        {
-            return isEditing ? "编辑定时任务" : "添加定时任务";
-        }
+        if (value is bool isEditing) return isEditing ? "编辑定时任务" : "添加定时任务";
         return "添加定时任务";
     }
+
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        throw new NotImplementedException();
-    }
+        => throw new NotImplementedException();
 }
 
-/// <summary>
-/// 十六进制颜色字符串（如 "#30A46E"）转 SolidColorBrush
-/// </summary>
+/// <summary>十六进制颜色字符串（如 "#30A46E"）转 SolidColorBrush</summary>
 public class HexToBrushConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
@@ -141,7 +107,7 @@ public class HexToBrushConverter : IValueConverter
             try
             {
                 var color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
-                return new System.Windows.Media.SolidColorBrush(color);
+                return new SolidColorBrush(color);
             }
             catch
             {
@@ -150,8 +116,7 @@ public class HexToBrushConverter : IValueConverter
         }
         return System.Windows.Media.Brushes.Gray;
     }
+
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        throw new NotImplementedException();
-    }
+        => throw new NotImplementedException();
 }

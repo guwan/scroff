@@ -1,30 +1,29 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!--
+    现代版瘦壳（Win10/11）：只负责生成 Scroff.exe 并启动 AppBootstrapper。
+    所有业务逻辑、ViewModel、窗口、托盘、网络监控均在 Scroff.Core（多目标共享内核）。
+  -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <!-- 启用 WinForms 以便使用 NotifyIcon 实现系统托盘功能 -->
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Scroff</RootNamespace>
     <AssemblyName>Scroff</AssemblyName>
-    <!-- 软件版本号：UI 通过 AssemblyInformationalVersionAttribute 读取 InformationalVersion -->
     <Version>1.0.1</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
+    <!-- UI 右上角版本号读取此值（-win10 后缀） -->
     <InformationalVersion>1.0.1-win10</InformationalVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <ApplicationIcon>Assets\scroff.ico</ApplicationIcon>
+    <!-- exe 图标直接复用共享内核中的图标 -->
+    <ApplicationIcon>..\Scroff.Core\Assets\scroff.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
-    <Resource Include="Assets\scroff.ico" />
-    <None Include="Assets\screen.svg" Pack="true" PackagePath="" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <ProjectReference Include="..\Scroff.Core\Scroff.Core.csproj" />
   </ItemGroup>
 
 </Project>

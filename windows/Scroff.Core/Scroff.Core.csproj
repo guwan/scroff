@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--
+      共享内核：同一份业务代码同时编译到
+        - net8.0-windows  → 现代版（Win10/11）壳 Scroff.exe
+        - net48           → Win7 兼容壳 Scroff.exe
+      使用 SDK 风格工程：编译器与目标框架解耦，net48 下也能用最新 C# 语法。
+    -->
+    <TargetFrameworks>net8.0-windows;net48</TargetFrameworks>
+    <UseWPF>true</UseWPF>
+    <!-- NotifyIcon 系统托盘需要 WinForms -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>Scroff</RootNamespace>
+    <AssemblyName>Scroff.Core</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- 类库保持 MSIL/AnyCPU，进程位数由具体 exe 壳决定（Win7 壳为 x86） -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 统一 JSON 库：net8 / net48 均支持，且承载旧 Time 字段迁移。
+         Newtonsoft 13 对 net45 与 netstandard2.0 资产均无额外包依赖，离线缓存可还原。 -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 应用图标作为程序集资源，供共享 MainWindow 的 pack URI 引用 -->
+    <Resource Include="Assets\scroff.ico" />
+  </ItemGroup>
+
+</Project>
