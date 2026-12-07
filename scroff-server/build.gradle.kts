@@ -38,6 +38,9 @@ dependencies {
     compileOnly("org.projectlombok:lombok:1.18.34")
     annotationProcessor("org.projectlombok:lombok:1.18.34")
 
+    // Apache POI：设备批量导入的 Excel 模板生成与解析
+    implementation("org.apache.poi:poi-ooxml:5.3.0")
+
     // 测试
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

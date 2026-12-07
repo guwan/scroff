@@ -5,6 +5,8 @@
 #   .\build-win7.ps1                         # 默认 Release | x86
 #   .\build-win7.ps1 -Configuration Debug
 #   .\build-win7.ps1 -Platform x86 -Configuration Release
+#
+# 构建成功后自动打包为 dist\Scroff-<版本>.zip（zip 内为扁平文件，可直接上传更新站点）
 
 param(
     [string]$Configuration = "Release",
@@ -99,7 +101,22 @@ if (-not $builtExe) {
 }
 $output = Split-Path $builtExe -Parent
 
+# --- 打包 zip ----------------------------------------------------------------
+$csprojText = Get-Content $project -Raw
+$version = "unknown"
+if ($csprojText -match '<InformationalVersion>([^<]+)</InformationalVersion>') {
+    $version = $Matches[1]
+} else {
+    Write-Warning "csproj 中未找到 InformationalVersion，zip 文件名将不含真实版本号"
+}
+$distDir = Join-Path $projectRoot "dist"
+New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+$zipPath = Join-Path $distDir "Scroff-$version.zip"
+Compress-Archive -Path (Join-Path $output '*') -DestinationPath $zipPath -Force
+$zipSize = '{0:N1} MB' -f ((Get-Item $zipPath).Length / 1MB)
+
 Write-Host ""
 Write-Host "构建成功！" -ForegroundColor Green
-Write-Host "发布产物目录: $output" -ForegroundColor Green
-Write-Host "将整个目录拷贝到 Win7 目标机器即可运行（.NET Framework 4.8 系统自带，无需额外依赖）。" -ForegroundColor Green
+Write-Host "产物目录: $output" -ForegroundColor Green
+Write-Host "zip 包  : $zipPath ($zipSize)" -ForegroundColor Green
+Write-Host "可上传 zip 到更新站点，或将产物目录拷贝到 Win7 目标机器（.NET Framework 4.8 系统自带，无需额外依赖）。" -ForegroundColor Green

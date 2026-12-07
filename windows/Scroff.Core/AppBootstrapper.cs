@@ -4,9 +4,11 @@ using System.Reflection;
 using System.Text;
 using System.Windows;
 using Scroff.Services;
+using Scroff.Updating;
 using Scroff.ViewModels;
 using Scroff.Views;
 using SDIcon = System.Drawing.Icon;
+using ToolTipIcon = System.Windows.Forms.ToolTipIcon;
 
 // 同时引入 WinForms（托盘）与 WPF 时消除 Application/MessageBox 歧义
 using Application = System.Windows.Application;
@@ -29,6 +31,8 @@ public sealed class AppBootstrapper : IDisposable
     private TrayService? _tray;
     private MainWindow? _mainWindow;
     private NetworkMonitorService? _networkMonitor;
+    private UpdateService? _updater;
+    private UpdateWindow? _updateWindow;
     private bool _disposed;
 
     public AppBootstrapper(Application app)
@@ -53,9 +57,11 @@ public sealed class AppBootstrapper : IDisposable
         _tray.ShowWindowRequested += OnTrayShowWindow;
         _tray.TurnOffRequested += () => RunMainCommand("TurnOffNow");
         _tray.TurnOnRequested += () => RunMainCommand("TurnOnNow");
+        _tray.UpdateCheckRequested += OnTrayCheckUpdate;
         _tray.ExitRequested += OnTrayExit;
 
         StartNetworkMonitor();
+        StartUpdater();
     }
 
     private void OnDispatcherUnhandled(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs args)
@@ -104,6 +110,66 @@ public sealed class AppBootstrapper : IDisposable
         if (_mainWindow != null) _mainWindow.AllowClose = true;
         _app.Shutdown();
     }
+
+    #region 自动更新
+
+    /// <summary>启动自动更新模块（定时 12:30 检查 + 补检 + 启动期残留清理）。失败不影响主流程。</summary>
+    private void StartUpdater()
+    {
+        try
+        {
+            _updater = new UpdateService(_app.Dispatcher);
+            _updater.StartupWarning += message => _app.Dispatcher.BeginInvoke(new Action(() =>
+                _tray?.ShowBalloon("Scroff 更新", message, ToolTipIcon.Warning)));
+            _updater.CheckCompleted += OnUpdateCheckCompleted;
+            _updater.Initialize();
+        }
+        catch (Exception ex)
+        {
+            LogCrash("StartUpdater", ex);
+        }
+    }
+
+    private void OnTrayCheckUpdate() => _updater?.CheckNow();
+
+    /// <summary>
+    /// 版本检查结果分流：最新/失败 → 托盘气泡（仅手动检查提示）；
+    /// 可选/强制更新 → 弹窗。同一时刻只保留一个更新弹窗。
+    /// </summary>
+    private void OnUpdateCheckCompleted(UpdateCheckResult result)
+    {
+        switch (result.Kind)
+        {
+            case UpdateKind.UpToDate:
+                if (result.IsManual)
+                    _tray?.ShowBalloon("Scroff 更新", $"当前已是最新版本 {result.LocalVersionText}");
+                return;
+            case UpdateKind.CheckFailed:
+                _tray?.ShowBalloon("Scroff 更新", result.ErrorMessage ?? "检查更新失败", ToolTipIcon.Warning);
+                return;
+        }
+
+        if (_updateWindow != null) return;
+        if (_updater == null || result.Manifest == null) return;
+
+        var win = new UpdateWindow(_updater, result);
+        _updateWindow = win;
+        win.Closed += (s, e) =>
+        {
+            if (ReferenceEquals(_updateWindow, win)) _updateWindow = null;
+        };
+        if (_mainWindow != null && _mainWindow.IsVisible) win.Owner = _mainWindow;
+        win.ShowDialog();
+
+        // 强制/自动更新流程：安装脚本已在等待本进程退出，这里退出应用交给脚本替换重启
+        if (win.InstallRequested)
+        {
+            if (_mainWindow != null) _mainWindow.AllowClose = true;
+            _app.Shutdown();
+        }
+    }
+
+    #endregion
 
     /// <summary>把托盘点击转给 MainViewModel 的命令（命令名 + "Command"）。</summary>
     private void RunMainCommand(string commandName)
@@ -164,5 +230,6 @@ public sealed class AppBootstrapper : IDisposable
         _disposed = true;
         _tray?.Dispose();
         _networkMonitor?.Dispose();
+        _updater?.Dispose();
     }
 }

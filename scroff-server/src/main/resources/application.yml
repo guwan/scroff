@@ -13,6 +13,12 @@ spring:
   application:
     name: scroff-server
 
+  servlet:
+    multipart:
+      # 设备批量导入的 Excel 上传限制
+      max-file-size: 5MB
+      max-request-size: 10MB
+
   datasource:
     # 数据库连接 —— 密码等敏感信息请通过环境变量注入
     # 或在本目录创建 application-local.yml 覆盖（已被 .gitignore 忽略）

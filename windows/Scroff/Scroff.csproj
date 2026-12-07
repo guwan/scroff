@@ -11,11 +11,11 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Scroff</RootNamespace>
     <AssemblyName>Scroff</AssemblyName>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
     <!-- UI 右上角版本号读取此值（-win10 后缀） -->
-    <InformationalVersion>1.0.1-win10</InformationalVersion>
+    <InformationalVersion>1.1.0-win10</InformationalVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <!-- exe 图标直接复用共享内核中的图标 -->

@@ -18,11 +18,11 @@
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
     <!-- UI 右上角版本号读取此值（-win7 后缀） -->
-    <InformationalVersion>1.0.1-win7</InformationalVersion>
+    <InformationalVersion>1.1.0-win7</InformationalVersion>
     <!-- 复用共享内核图标 -->
     <ApplicationIcon>..\Scroff.Core\Assets\scroff.ico</ApplicationIcon>
     <!-- SDK 默认会重新生成 AssemblyInfo，此处不需要手写 -->

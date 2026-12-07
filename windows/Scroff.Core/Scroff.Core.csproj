@@ -25,6 +25,13 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <!-- 自动更新模块用到 HttpClient 与 ZipFile / ZipArchive，net48 需显式引用框架程序集（net8 内置） -->
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- 应用图标作为程序集资源，供共享 MainWindow 的 pack URI 引用 -->
     <Resource Include="Assets\scroff.ico" />

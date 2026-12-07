@@ -2,6 +2,7 @@ package com.scroff.server.controller;
 
 import com.scroff.server.entity.Device;
 import com.scroff.server.repository.DeviceRepository;
+import com.scroff.server.service.DeviceImportService;
 import com.scroff.server.service.DeviceManager;
 import com.scroff.server.service.ScreenPowerService;
 import com.scroff.server.entity.ScreenLog;
@@ -15,12 +16,18 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 /**
@@ -42,6 +49,8 @@ import java.util.Optional;
  *   POST /devices/all/off        批量关屏（所有 enabled）
  *   POST /devices/all/test       一键测连（所有 enabled，AJAX 返回 JSON）
  *   POST /devices/all/check-status 一键查屏（所有 enabled，AJAX 返回 JSON）
+ *   GET  /devices/import-template 下载批量导入 Excel 模板
+ *   POST /devices/import         上传 Excel 批量导入设备
  */
 @Controller
 @RequestMapping("/devices")
@@ -51,6 +60,7 @@ public class DeviceController {
     private final DeviceRepository deviceRepo;
     private final DeviceManager deviceManager;
     private final ScreenPowerService screenPowerService;
+    private final DeviceImportService deviceImportService;
 
     /**
      * 可选的页面大小（在 {@link #PAGE_SIZE_OPTIONS} 范围内）。
@@ -116,6 +126,65 @@ public class DeviceController {
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    /**
+     * 下载设备批量导入模板（xlsx，含表头 + 2 行示例）。
+     */
+    @GetMapping("/import-template")
+    public ResponseEntity<byte[]> downloadImportTemplate() {
+        byte[] data = deviceImportService.buildTemplate();
+        ContentDisposition cd = ContentDisposition.attachment()
+                .filename("设备导入模板.xlsx", StandardCharsets.UTF_8)
+                .build();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .contentLength(data.length)
+                .header(HttpHeaders.CONTENT_DISPOSITION, cd.toString())
+                .body(data);
+    }
+
+    /**
+     * 上传 Excel 批量导入设备。逐行校验：合法行入库，非法行逐条反馈原因。
+     * 结果通过 flash 消息展示（msg = 汇总，err = 前 10 条错误明细）。
+     */
+    @PostMapping("/import")
+    public String importDevices(@RequestParam("file") MultipartFile file, RedirectAttributes ra) {
+        if (file == null || file.isEmpty()) {
+            ra.addFlashAttribute("err", "导入失败：请先选择要上传的 Excel 文件");
+            return "redirect:/devices";
+        }
+        String filename = file.getOriginalFilename();
+        if (filename != null && !(filename.toLowerCase().endsWith(".xlsx")
+                || filename.toLowerCase().endsWith(".xls"))) {
+            ra.addFlashAttribute("err", "导入失败：只支持 .xlsx / .xls 文件，收到的是「" + filename + "」");
+            return "redirect:/devices";
+        }
+
+        DeviceImportService.ImportResult r = deviceImportService.importDevices(file);
+        if (r.imported() == 0 && r.errors().isEmpty()) {
+            ra.addFlashAttribute("err", "导入失败：Excel 中没有可导入的数据行（除表头外全部为空）");
+            return "redirect:/devices";
+        }
+
+        StringBuilder summary = new StringBuilder("导入完成：新增 ").append(r.imported()).append(" 台设备");
+        if (r.skippedDuplicate() > 0) {
+            summary.append("，跳过已存在 ").append(r.skippedDuplicate()).append(" 台");
+        }
+        ra.addFlashAttribute("msg", summary.toString());
+
+        if (!r.errors().isEmpty()) {
+            String errText;
+            if (r.errors().size() <= 10) {
+                errText = String.join("；", r.errors());
+            } else {
+                errText = String.join("；", r.errors().subList(0, 10))
+                        + "……等共 " + r.errors().size() + " 条问题未导入";
+            }
+            ra.addFlashAttribute("err", "以下行未导入：" + errText);
+        }
+        return "redirect:/devices";
     }
 
     @GetMapping("/new")

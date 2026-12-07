@@ -91,13 +91,13 @@ class ScheduleControllerTest {
         f.setCron("0 50 17 * * *");
         f.setEnabled(true);
         f.setTargetAll(false);
-        f.setDeviceId(5L);
+        f.setDeviceIds("5");
 
         applyForm.invoke(controller, s, f);
 
         assertFalse(s.isForAllDevices());
         assertEquals(Boolean.FALSE, s.getTargetAll());
-        assertEquals(5L, s.getDeviceId(), "单台模式下 deviceId 应取 form 提交值");
+        assertEquals(java.util.List.of(5L), s.getDeviceIdList(), "单台模式下 deviceIds 应取 form 提交值");
         assertEquals("晚班关屏", s.getName());
         assertEquals(Schedule.Action.OFF, s.getAction());
     }
@@ -117,7 +117,7 @@ class ScheduleControllerTest {
         f.setCron("0 0 12 * * *");
         f.setEnabled(null);  // ← 模拟 checkbox 不勾选
         f.setTargetAll(false);
-        f.setDeviceId(1L);
+        f.setDeviceIds("1");
 
         applyForm.invoke(controller, s, f);
 
@@ -135,13 +135,13 @@ class ScheduleControllerTest {
         f.setCron("0 0 8 * * *");
         f.setEnabled(true);
         f.setTargetAll(null);
-        f.setDeviceId(2L);
+        f.setDeviceIds("2");
 
         applyForm.invoke(controller, s, f);
 
         // null 兜底为 false（单台模式）
         assertFalse(s.isForAllDevices(), "targetAll=null 应兜底为 false（单台模式）");
-        assertEquals(2L, s.getDeviceId(), "targetAll=null 时走单台分支，deviceId 取 form 值");
+        assertEquals(java.util.List.of(2L), s.getDeviceIdList(), "targetAll=null 时走单台分支，deviceIds 取 form 值");
     }
 
     /**

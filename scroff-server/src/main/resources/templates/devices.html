@@ -29,6 +29,7 @@
                 <button class="btn btn-warn" type="submit"
                         th:disabled="${page.totalElements == 0}">全部关</button>
             </form>
+            <button class="btn btn-default" type="button" onclick="openImportModal()">导入设备</button>
             <a class="btn btn-primary" href="/devices/new">+ 新建设备</a>
         </div>
     </div>
@@ -185,6 +186,29 @@
         <div class="modal-buttons">
             <button type="button" class="btn btn-ok" id="infoModalOk">知道了</button>
         </div>
+    </div>
+</div>
+
+<!-- 批量导入弹窗：下载模板 + 上传 Excel -->
+<div id="importModal" class="modal-overlay" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+        <h3 class="modal-title" id="importModalTitle">批量导入设备</h3>
+        <div class="modal-message" style="text-align:left">
+            <p>1. 下载模板并按格式填写：名称、ADB地址必填，端口留空默认 5555</p>
+            <p>2. 上传填写好的 Excel（.xlsx / .xls），host:port 与已有设备重复的行会自动跳过</p>
+            <a class="btn btn-info" href="/devices/import-template">下载导入模板</a>
+        </div>
+        <form method="post" action="/devices/import" enctype="multipart/form-data"
+              onsubmit="return handleImportSubmit(this)">
+            <div style="margin:10px 0;text-align:left">
+                <input type="file" name="file" accept=".xlsx,.xls" required
+                       style="width:100%;padding:6px;border:1px solid #ccc;border-radius:4px"/>
+            </div>
+            <div class="modal-buttons">
+                <button type="button" class="btn" onclick="closeImportModal()">取消</button>
+                <button type="submit" class="btn btn-ok" id="importSubmitBtn">开始导入</button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -393,6 +417,35 @@ function escapeHtml(s) {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 }
+
+/* ---------- 批量导入弹窗 ---------- */
+function openImportModal() {
+    document.getElementById('importModal').hidden = false;
+}
+
+function closeImportModal() {
+    document.getElementById('importModal').hidden = true;
+    /* 重置表单，避免上次选的文件残留 */
+    var form = document.querySelector('#importModal form');
+    if (form) form.reset();
+    var btn = document.getElementById('importSubmitBtn');
+    if (btn) { btn.disabled = false; btn.textContent = '开始导入'; }
+}
+
+/* 提交导入：防双击；表单正常 POST，后端 redirect 回列表页显示结果 */
+function handleImportSubmit(form) {
+    var btn = document.getElementById('importSubmitBtn');
+    btn.disabled = true;
+    btn.textContent = '导入中...';
+    return true;
+}
+
+/* Esc 关闭导入弹窗 */
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !document.getElementById('importModal').hidden) {
+        closeImportModal();
+    }
+});
 
 /* ---------- 下拉菜单 ---------- */
 function toggleDropdown(btn) {

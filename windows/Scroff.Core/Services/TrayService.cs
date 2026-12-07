@@ -26,6 +26,9 @@ public class TrayService : IDisposable
     /// <summary>用户点击"退出"时触发（让 App 真正 Shutdown）</summary>
     public event Action? ExitRequested;
 
+    /// <summary>用户点击"检查更新"时触发</summary>
+    public event Action? UpdateCheckRequested;
+
     public TrayService(string title, Icon icon)
     {
         _notifyIcon = new NotifyIcon
@@ -55,6 +58,12 @@ public class TrayService : IDisposable
         var onItem = new ToolStripMenuItem("立即打开屏幕");
         onItem.Click += (s, e) => TurnOnRequested?.Invoke();
         menu.Items.Add(onItem);
+
+        menu.Items.Add(new ToolStripSeparator());
+
+        var updateItem = new ToolStripMenuItem("检查更新");
+        updateItem.Click += (s, e) => UpdateCheckRequested?.Invoke();
+        menu.Items.Add(updateItem);
 
         menu.Items.Add(new ToolStripSeparator());
 
