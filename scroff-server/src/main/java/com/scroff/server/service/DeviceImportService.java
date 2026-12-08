@@ -51,8 +51,11 @@ public class DeviceImportService {
 
     private final DeviceRepository deviceRepo;
 
-    /** 导入结果：入库数、重复跳过数、逐行错误（带 Excel 行号） */
-    public record ImportResult(int imported, int skippedDuplicate, List<String> errors) {
+    /**
+     * 导入结果：入库数、重复跳过明细（host:port 已存在，含文件内重复）、格式错误明细（带 Excel 行号）。
+     * 重复与错误分开返回，页面分别提示。
+     */
+    public record ImportResult(int imported, List<String> duplicates, List<String> errors) {
     }
 
     /**
@@ -106,6 +109,7 @@ public class DeviceImportService {
      */
     public ImportResult importDevices(MultipartFile file) {
         List<String> errors = new ArrayList<>();
+        List<String> duplicates = new ArrayList<>();
         List<Device> toSave = new ArrayList<>();
         Set<String> fileSeen = new HashSet<>();   // 文件内 host:port 去重
         Set<String> dbSeen = new HashSet<>();     // 本次已查过 DB 的 host:port 缓存
@@ -114,7 +118,7 @@ public class DeviceImportService {
              Workbook wb = WorkbookFactory.create(in)) {
             Sheet sheet = wb.getSheetAt(0);
             if (sheet == null) {
-                return new ImportResult(0, 0, List.of("Excel 中没有工作表"));
+                return new ImportResult(0, List.of(), List.of("Excel 中没有工作表"));
             }
 
             DataFormatter fmt = new DataFormatter();
@@ -184,14 +188,14 @@ public class DeviceImportService {
 
                 String key = host + ":" + port;
                 if (!fileSeen.add(key)) {
-                    errors.add(excelRow + "：host:port " + key + " 在文件内重复");
+                    duplicates.add(excelRow + "：" + key + " 与文件内前面某行重复");
                     continue;
                 }
                 // DB 查重：fileSeen 已保证同一 key 只会走到这里一次，查过的直接判重
                 if (dbSeen.contains(key)
                         || deviceRepo.findByHostAndAdbPort(host, port).isPresent()) {
                     dbSeen.add(key);
-                    errors.add(excelRow + "：host:port " + key + " 已存在，跳过");
+                    duplicates.add(excelRow + "：" + key + " 已存在");
                     continue;
                 }
                 dbSeen.add(key);
@@ -214,19 +218,19 @@ public class DeviceImportService {
             String m = e.getMessage() == null ? "" : e.getMessage();
             if (m.contains("OLE2") || m.contains("OOXML") || m.contains("zip")
                     || m.contains("unsupported file type")) {
-                return new ImportResult(0, 0, List.of("文件不是有效的 Excel 格式（支持 .xlsx / .xls）"));
+                return new ImportResult(0, List.of(), List.of("文件不是有效的 Excel 格式（支持 .xlsx / .xls）"));
             }
-            return new ImportResult(0, 0, List.of("无法读取上传文件：" + m));
+            return new ImportResult(0, List.of(), List.of("无法读取上传文件：" + m));
         } catch (RuntimeException e) {
             // POI 对非 Excel 文件抛 EmptyFileException / NotOfficeXmlFileException 等未检查异常
             log.warn("设备导入：Excel 文件格式异常", e);
-            return new ImportResult(0, 0, List.of("文件不是有效的 Excel 格式（支持 .xlsx / .xls）"));
+            return new ImportResult(0, List.of(), List.of("文件不是有效的 Excel 格式（支持 .xlsx / .xls）"));
         }
 
         toSave.forEach(deviceRepo::save);
-        long dupCount = errors.stream().filter(e -> e.contains("已存在，跳过")).count();
-        log.info("设备导入完成：入库 {} 台，重复跳过 {}，错误 {} 条", toSave.size(), dupCount, errors.size() - (int) dupCount);
-        return new ImportResult(toSave.size(), (int) dupCount, errors);
+        log.info("设备导入完成：入库 {} 台，重复跳过 {} 行，格式错误 {} 行",
+                toSave.size(), duplicates.size(), errors.size());
+        return new ImportResult(toSave.size(), duplicates, errors);
     }
 
     /** 读取单元格并 trim；POI 的 DataFormatter 按显示格式取值，数字单元格（如端口 5555）不会变成 "5555.0" */

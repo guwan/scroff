@@ -28,6 +28,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -163,28 +164,38 @@ public class DeviceController {
         }
 
         DeviceImportService.ImportResult r = deviceImportService.importDevices(file);
-        if (r.imported() == 0 && r.errors().isEmpty()) {
+        if (r.imported() == 0 && r.duplicates().isEmpty() && r.errors().isEmpty()) {
             ra.addFlashAttribute("err", "导入失败：Excel 中没有可导入的数据行（除表头外全部为空）");
             return "redirect:/devices";
         }
 
         StringBuilder summary = new StringBuilder("导入完成：新增 ").append(r.imported()).append(" 台设备");
-        if (r.skippedDuplicate() > 0) {
-            summary.append("，跳过已存在 ").append(r.skippedDuplicate()).append(" 台");
+        if (r.duplicates().isEmpty() && r.errors().isEmpty()) {
+            ra.addFlashAttribute("msg", summary.toString());
+            return "redirect:/devices";
         }
+
+        // 有重复/错误：汇总放 msg，分组明细放 err（各最多展示 10 条，防 flash 刷屏）
+        summary.append("，").append(r.duplicates().size() + r.errors().size()).append(" 行未导入");
         ra.addFlashAttribute("msg", summary.toString());
 
-        if (!r.errors().isEmpty()) {
-            String errText;
-            if (r.errors().size() <= 10) {
-                errText = String.join("；", r.errors());
-            } else {
-                errText = String.join("；", r.errors().subList(0, 10))
-                        + "……等共 " + r.errors().size() + " 条问题未导入";
-            }
-            ra.addFlashAttribute("err", "以下行未导入：" + errText);
+        List<String> groups = new java.util.ArrayList<>();
+        if (!r.duplicates().isEmpty()) {
+            groups.add("重复跳过 " + r.duplicates().size() + " 行（" + joinBrief(r.duplicates()) + "）");
         }
+        if (!r.errors().isEmpty()) {
+            groups.add("格式错误 " + r.errors().size() + " 行（" + joinBrief(r.errors()) + "）");
+        }
+        ra.addFlashAttribute("err", String.join("；", groups));
         return "redirect:/devices";
+    }
+
+    /** 明细最多拼 10 条，超出部分只报总数，避免 flash 消息过长撑破页面 */
+    private static String joinBrief(List<String> items) {
+        if (items.size() <= 10) {
+            return String.join("；", items);
+        }
+        return String.join("；", items.subList(0, 10)) + "……等共 " + items.size() + " 条";
     }
 
     @GetMapping("/new")

@@ -58,7 +58,9 @@ class DeviceImportServiceTest {
         DeviceImportService.ImportResult r = service.importDevices(file);
 
         assertEquals(2, r.imported());
-        assertEquals(3, r.errors().size());
+        assertEquals(1, r.duplicates().size(), "文件内重复应进 duplicates 列表");
+        assertEquals(2, r.errors().size(), "缺名称/端口非法应进 errors 列表");
+        assertTrue(r.duplicates().get(0).contains("重复"));
         // 保存的两台设备字段正确
         var captor = org.mockito.ArgumentCaptor.forClass(Device.class);
         Mockito.verify(repo, Mockito.times(2)).save(captor.capture());
@@ -85,8 +87,9 @@ class DeviceImportServiceTest {
         DeviceImportService.ImportResult r = service.importDevices(file);
 
         assertEquals(1, r.imported());
-        assertEquals(1, r.errors().size());
-        assertTrue(r.errors().get(0).contains("已存在"));
+        assertEquals(1, r.duplicates().size());
+        assertEquals(0, r.errors().size());
+        assertTrue(r.duplicates().get(0).contains("已存在"));
     }
 
     @Test
