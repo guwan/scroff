@@ -132,8 +132,19 @@ public class ScrcpySession {
 
     /**
      * 建立会话全链路。任何一步失败都抛异常（由 Service 统一收尾）。
+     * 所有异常统一包装成带上下文的消息（异常类名 + 设备端 stderr 尾部），
+     * 避免 e.getMessage() 为 null 时浏览器端只能看到 "建链失败: null"。
      */
     public void start() throws IOException, InterruptedException {
+        try {
+            doStart();
+        } catch (Exception e) {
+            String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getName();
+            throw new IOException("scrcpy 建链失败: " + msg + stderrTailSummary(), e);
+        }
+    }
+
+    private void doStart() throws IOException, InterruptedException {
         if (closed) {
             throw new IOException("会话已被取消");
         }
@@ -156,9 +167,10 @@ public class ScrcpySession {
         }
 
         // 4) 启动常驻 server 进程（audio 关闭：只用 video + control 两个 socket）
+        //    注意：v2.x 没有 log_to_console 参数（v1.x 才有），传了只会打 WARN
         String shellCmd = "CLASSPATH=" + ScrcpyProtocol.DEVICE_JAR_PATH
                 + " app_process / com.genymobile.scrcpy.Server " + ScrcpyProtocol.SERVER_VERSION
-                + " log_to_console=false log_level=info"
+                + " log_level=info"
                 + " scid=" + String.format("%08x", scid)
                 + " tunnel_forward=true"
                 + " video=true audio=false control=true"
@@ -173,6 +185,17 @@ public class ScrcpySession {
         videoSocket.setSoTimeout(INITIAL_READ_TIMEOUT_MS);
         videoIn = new DataInputStream(videoSocket.getInputStream());
 
+        // 6) 连接 control socket（必须在读设备名/video header 之前！
+        //    v2.7 DesktopConnection.open 在 forward 模式下依次 accept video、control，
+        //    两个连接都建立后才会 sendDeviceMeta——先读后连会与服务端互相等待死锁）
+        controlSocket = new Socket();
+        controlSocket.connect(new InetSocketAddress("127.0.0.1", localPort), CONNECT_TIMEOUT_MS);
+        controlSocket.setTcpNoDelay(true);
+        controlSocket.setSoTimeout(0); // 控制方向读由 drain 线程阻塞处理
+        controlOut = controlSocket.getOutputStream();
+        startControlDrain();
+
+        // 7) 读握手数据（此时服务端 DesktopConnection.open 已返回）
         // dummy byte（send_dummy_byte 默认 true：设备端 accept 后先发 1 字节）
         int dummy = videoIn.readUnsignedByte();
         if (dummy != 0) {
@@ -194,20 +217,12 @@ public class ScrcpySession {
         videoHeight = hb.getInt();
         log.info("scrcpy 视频流: codecId={} size={}x{}", codecId, videoWidth, videoHeight);
 
-        // 6) 连接 control socket（第二个连接）
-        controlSocket = new Socket();
-        controlSocket.connect(new InetSocketAddress("127.0.0.1", localPort), CONNECT_TIMEOUT_MS);
-        controlSocket.setTcpNoDelay(true);
-        controlSocket.setSoTimeout(0); // 控制方向读由 drain 线程阻塞处理
-        controlOut = controlSocket.getOutputStream();
-        startControlDrain();
-
-        // 7) 启动视频泵，恢复正常读超时（读到 EOF 说明 server 退出）
+        // 8) 启动视频泵，恢复正常读超时（读到 EOF 说明 server 退出）
         videoSocket.setSoTimeout(0);
         started = true;
         startVideoPump();
 
-        // 8) 通知浏览器已就绪
+        // 9) 通知浏览器已就绪
         sendJson("started", "name", deviceName, "width", videoWidth, "height", videoHeight);
         log.info("远程控制会话已建立: {} ({}) tcp:{}", deviceName, address, localPort);
     }

@@ -112,9 +112,9 @@ public class ScrcpySessionService {
             } catch (Exception e) {
                 sessions.remove(deviceId);
                 if (session != null) {
-                    session.stop("建链失败: " + e.getMessage());
+                    session.stop("建链失败: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getName()));
                 }
-                log.warn("远程控制会话创建失败: id={} {}: {}", deviceId, device.getName(), e.getMessage());
+                log.warn("远程控制会话创建失败: id={} {}: {}", deviceId, device.getName(), e.getMessage(), e);
                 stopped(ws, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             }
         });
