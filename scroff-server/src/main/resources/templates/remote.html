@@ -136,23 +136,35 @@ function handleJson(m) {
 }
 
 /* ---------- 视频接收与解码 ---------- */
+/* Android MediaCodec 的 H.264 流里 SPS/PPS 只出现在 config 包，关键帧内不重复携带。
+   WebCodecs 必须用 avcC description 模式：config 包 → buildAvcC → configure({description})，
+   后续帧 Annex B → AVCC（4 字节长度前缀）。裸 Annex B 无 description 在 Chromium 下解不出帧。 */
 function handleVideo(dv) {
     if (dv.byteLength < 9) return;
     var tag = dv.getUint8(0);
     var pts = Number(dv.getBigUint64(1));
     var payload = new Uint8Array(dv.buffer, dv.byteOffset + 9, dv.byteLength - 9);
 
-    if (tag === 1) {
+    var nalus = splitAnnexB(payload);
+    if (tag === 1 || hasParameterSets(nalus)) {
         // codec config 包（SPS+PPS）：初始化或旋转后重建解码器
-        reconfigureDecoder(payload);
+        reconfigureDecoder(nalus);
+        // 少数编码器把 config 和 IDR 放同一 buffer：去掉参数集后剩余部分继续喂
+        var rest = nalus.filter(function (n) { var t = nalType(n); return t !== 7 && t !== 8 && t !== 9; });
+        if (tag !== 1 && rest.length) feedNalus(rest, pts, true);
         return;
     }
-    if (!decoder || decoder.state !== 'configured') return;
+    feedNalus(nalus, pts, tag === 2);
+}
 
+function feedNalus(nalus, pts, isKey) {
+    if (!decoder || decoder.state !== 'configured') return;
+    var data = nalusToAvcc(nalus);
+    if (!data.length) return;
     var chunk = new EncodedVideoChunk({
-        type: tag === 2 ? 'key' : 'delta',
+        type: isKey ? 'key' : 'delta',
         timestamp: pts > 0 ? pts : (tsCounter += 33333),
-        data: payload
+        data: data
     });
     try {
         decoder.decode(chunk);
@@ -164,9 +176,11 @@ function handleVideo(dv) {
     }
 }
 
-function reconfigureDecoder(configBytes) {
+function reconfigureDecoder(nalus) {
+    var desc = buildAvcC(nalus);
+    if (!desc) return; // 空 config 包或无 SPS：保留现有解码器
     releaseDecoder();
-    var codecStr = parseAvcCodecString(configBytes) || 'avc1.640029';
+    var codecStr = 'avc1.' + hex2(desc[1]) + hex2(desc[2]) + hex2(desc[3]);
     decoder = new VideoDecoder({
         output: drawFrame,
         error: function (e) {
@@ -174,7 +188,7 @@ function reconfigureDecoder(configBytes) {
             showErrorOnce('解码器错误: ' + e.message);
         }
     });
-    decoder.configure({ codec: codecStr, optimizeForLatency: true });
+    decoder.configure({ codec: codecStr, description: desc, optimizeForLatency: true });
 }
 
 function releaseDecoder() {
@@ -215,21 +229,91 @@ function showErrorOnce(msg) {
     errTimer = setTimeout(hideError, 5000);
 }
 
-/* 从 Annex B 数据里找 SPS（NAL type=7）拼 WebCodecs codec 字符串 */
-function parseAvcCodecString(bytes) {
-    for (var i = 0; i + 4 < bytes.length; i++) {
+/* ---------- H.264 NALU 工具 ---------- */
+/* Annex B 拆 NALU（去掉 00 00 00 01 / 00 00 01 起始码） */
+function splitAnnexB(bytes) {
+    var starts = [];
+    for (var i = 0; i + 3 < bytes.length; i++) {
         if (bytes[i] === 0 && bytes[i + 1] === 0) {
-            var nalStart = -1;
-            if (bytes[i + 2] === 1) nalStart = i + 3;
-            else if (i + 3 < bytes.length && bytes[i + 2] === 0 && bytes[i + 3] === 1) nalStart = i + 4;
-            if (nalStart >= 0 && (bytes[nalStart] & 0x1f) === 7 && nalStart + 3 < bytes.length) {
-                var hex = function (b) { return ('0' + b.toString(16)).slice(-2); };
-                return 'avc1.' + hex(bytes[nalStart + 1]) + hex(bytes[nalStart + 2]) + hex(bytes[nalStart + 3]);
-            }
+            if (bytes[i + 2] === 1) { starts.push({ off: i, len: 3 }); i += 2; }
+            else if (bytes[i + 2] === 0 && bytes[i + 3] === 1) { starts.push({ off: i, len: 4 }); i += 3; }
         }
     }
-    return null;
+    var nalus = [];
+    for (var s = 0; s < starts.length; s++) {
+        var st = starts[s].off + starts[s].len;
+        var en = s + 1 < starts.length ? starts[s + 1].off : bytes.length;
+        if (en > st) nalus.push(bytes.subarray(st, en));
+    }
+    return nalus;
 }
+
+function nalType(nalu) { return nalu.length ? (nalu[0] & 0x1f) : -1; }
+
+function hasParameterSets(nalus) {
+    for (var i = 0; i < nalus.length; i++) {
+        var t = nalType(nalus[i]);
+        if (t === 7 || t === 8) return true;
+    }
+    return false;
+}
+
+/* NALU 数组 → AVCC 格式（4 字节大端长度前缀，配合 avcC description） */
+function nalusToAvcc(nalus) {
+    var size = 0;
+    for (var i = 0; i < nalus.length; i++) size += 4 + nalus[i].length;
+    var out = new Uint8Array(size);
+    var o = 0;
+    for (var i = 0; i < nalus.length; i++) {
+        var n = nalus[i].length;
+        out[o++] = (n >>> 24) & 0xff;
+        out[o++] = (n >>> 16) & 0xff;
+        out[o++] = (n >>> 8) & 0xff;
+        out[o++] = n & 0xff;
+        out.set(nalus[i], o);
+        o += n;
+    }
+    return out;
+}
+
+/* SPS/PPS → avcC description（ISO 14496-15） */
+function buildAvcC(nalus) {
+    var sps = [], pps = [];
+    for (var i = 0; i < nalus.length; i++) {
+        var t = nalType(nalus[i]);
+        if (t === 7) sps.push(nalus[i]);
+        else if (t === 8) pps.push(nalus[i]);
+    }
+    if (!sps.length || sps[0].length < 4) return null;
+    var size = 6 + 1 + 1 + 2 * sps.length + 2 * pps.length;
+    for (var i = 0; i < sps.length; i++) size += sps[i].length;
+    for (var i = 0; i < pps.length; i++) size += pps[i].length;
+    var out = new Uint8Array(size);
+    var o = 0;
+    var p0 = sps[0];
+    out[o++] = 1;                 // version
+    out[o++] = p0[1];             // profile
+    out[o++] = p0[2];             // compat
+    out[o++] = p0[3];             // level
+    out[o++] = 0xfc | 3;          // lengthSizeMinusOne = 3
+    out[o++] = 0xe0 | sps.length;
+    for (var i = 0; i < sps.length; i++) {
+        out[o++] = (sps[i].length >>> 8) & 0xff;
+        out[o++] = sps[i].length & 0xff;
+        out.set(sps[i], o);
+        o += sps[i].length;
+    }
+    out[o++] = pps.length;
+    for (var i = 0; i < pps.length; i++) {
+        out[o++] = (pps[i].length >>> 8) & 0xff;
+        out[o++] = pps[i].length & 0xff;
+        out.set(pps[i], o);
+        o += pps[i].length;
+    }
+    return out;
+}
+
+function hex2(b) { return ('0' + b.toString(16)).slice(-2); }
 
 /* ---------- 控制指令发送 ---------- */
 function sendJson(obj) {
