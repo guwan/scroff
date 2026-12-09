@@ -14,11 +14,12 @@
         <div class="header-actions">
             <span id="connStatus" class="tag tag-off">连接中…</span>
             <span id="fpsInfo" class="muted"></span>
+            <span id="browserInfo" class="muted"></span>
             <a class="btn btn-default" href="/devices">返回设备列表</a>
         </div>
     </div>
 
-    <div id="errorMsg" class="alert alert-err" hidden></div>
+    <div id="errorMsg" class="alert alert-err" style="white-space:pre-line" hidden></div>
     <div id="infoMsg" class="alert alert-ok" hidden></div>
 
     <!-- 虚拟按键栏 -->
@@ -299,13 +300,44 @@ document.getElementById('textInput').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') sendText();
 });
 
-/* 启动：WebCodecs 不可用时给出明确提示 */
-if (!('VideoDecoder' in window)) {
+/* 启动：能力检测。WebCodecs 需同时满足 ① Chrome/Edge 94+ ② 安全上下文
+   （HTTPS 或 localhost）。http://IP 形式访问时即使版本最新，VideoDecoder 也不存在 */
+(function () {
+    function browserInfo() {
+        var ua = navigator.userAgent;
+        var mEdge = ua.match(/Edg\/(\d+)/);
+        var mChrome = ua.match(/Chrome\/(\d+)/);
+        if (mEdge) return { name: 'Edge', ver: parseInt(mEdge[1], 10), text: 'Edge ' + mEdge[1] };
+        if (mChrome) return { name: 'Chrome', ver: parseInt(mChrome[1], 10), text: 'Chrome ' + mChrome[1] };
+        return { name: 'unknown', ver: 0, text: '未知浏览器' };
+    }
+    var b = browserInfo();
+    // 状态栏始终显示浏览器版本与上下文类型，便于排查
+    document.getElementById('browserInfo').textContent =
+        b.text + (window.isSecureContext ? ' · 安全上下文' : ' · 非安全上下文(HTTP)');
+
+    if ('VideoDecoder' in window) {
+        connect();
+        return;
+    }
+
     setStatus('浏览器不支持', 'tag-err');
-    showError('当前浏览器不支持 WebCodecs（需要 Chrome / Edge 94+），无法显示投屏画面。');
-} else {
-    connect();
-}
+    if (!window.isSecureContext) {
+        var flagsUrl = (b.name === 'Edge' ? 'edge://flags/#unsafely-treat-insecure-origin-as-secure'
+                                          : 'chrome://flags/#unsafely-treat-insecure-origin-as-secure');
+        showError('当前浏览器：' + b.text + '（版本满足 WebCodecs 要求）\n'
+            + '但 WebCodecs 只在「安全上下文」（HTTPS 或 localhost）中开放。当前地址是 '
+            + location.protocol + '//' + location.host + '（HTTP + IP），'
+            + '浏览器因此隐藏了 VideoDecoder。\n\n'
+            + '解决办法（任选其一）：\n'
+            + '① 地址栏打开 ' + flagsUrl + '，在输入框填入 ' + location.origin
+            + '，右侧选 Enabled，点击重启浏览器；\n'
+            + '② 如果浏览器就装在 scroff-server 这台机器上，改用 http://localhost:8880 访问（localhost 天然是安全上下文）；\n'
+            + '③ 服务端启用 HTTPS（需配置证书，改动最大）。');
+    } else {
+        showError('当前浏览器：' + b.text + '。WebCodecs 需要 Chrome / Edge 94+，请升级浏览器。');
+    }
+})();
 </script>
 </body>
 </html>

@@ -19,6 +19,7 @@ public class ScroffProperties {
 
     private Adb adb = new Adb();
     private Schedule schedule = new Schedule();
+    private Https https = new Https();
 
     @Getter
     @Setter
@@ -92,5 +93,25 @@ public class ScroffProperties {
     @Setter
     public static class Schedule {
         private boolean loadOnStartup = true;
+    }
+
+    /**
+     * 附加 HTTPS 连接器（远程控制页的 WebCodecs 需要 HTTPS 安全上下文）。
+     * 主端口（server.port）保持 HTTP 不变，HTTPS 作为额外的 Tomcat 连接器存在；
+     * keystore 缺失或开关关闭时自动跳过，不影响启动。
+     */
+    @Getter
+    @Setter
+    public static class Https {
+        /** 是否启用附加 HTTPS 连接器 */
+        private boolean enabled = true;
+        /** HTTPS 监听端口 */
+        private int port = 8443;
+        /** classpath 里的 PKCS12 keystore 路径 */
+        private String keystore = "ssl/scroff-https.p12";
+        /** keystore 密码（内网自签证书，非高安全场景） */
+        private String password = "scroff123";
+        /** keystore 里的 key 别名 */
+        private String alias = "scroff";
     }
 }

@@ -87,6 +87,16 @@ scroff:
   schedule:
     # 是否启动时立即把 enabled 的 schedule 注册到 TaskScheduler
     load-on-startup: true
+  # 附加 HTTPS 连接器（远程控制页的 WebCodecs 要求 HTTPS 安全上下文）
+  # 主端口 server.port(8880) 保持 HTTP；HTTPS 额外监听在 https://IP:8443
+  # 证书是 resources/ssl/scroff-https.p12 里的自签证书（有效期 10 年，
+  # SAN 含 192.168.10.49 / localhost），浏览器首次访问点"高级→继续前往"即可
+  https:
+    enabled: true
+    port: 8443
+    keystore: ssl/scroff-https.p12
+    password: scroff123
+    alias: scroff
 
 logging:
   level:
