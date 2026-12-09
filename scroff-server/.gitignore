@@ -11,6 +11,8 @@ build/
 out/
 *.jar
 !gradle/wrapper/gradle-wrapper.jar
+# scrcpy server 是必须随源码分发的运行时资源（不是构建产物），必须进 git
+!src/main/resources/scrcpy/*.jar
 
 # IDE
 .idea/
