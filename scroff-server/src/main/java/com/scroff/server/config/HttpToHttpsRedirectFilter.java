@@ -22,9 +22,12 @@ import java.io.IOException;
  * 本过滤器让 HTTP 端口的 GET/HEAD 请求 302 跳转到 https://同IP:8443，
  * 浏览器访问 http://IP:8880/devices 会自动落到 HTTPS 页面（满足 WebCodecs
  * 安全上下文要求）。POST/PUT 等写请求不跳转，避免破坏脚本/健康检查调用。
+ *
+ * <p>Order(-100)：必须先于 AuthFilter(Order(0)) 执行——登录密码要经 HTTPS 传输，
+ * 不能在明文 HTTP 上先弹登录页。
  */
 @Component
-@Order(1)
+@Order(-100)
 @RequiredArgsConstructor
 public class HttpToHttpsRedirectFilter implements Filter {
 

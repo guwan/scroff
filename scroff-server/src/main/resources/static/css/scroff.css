@@ -17,6 +17,62 @@
     --radius: 6px;
 }
 
+/* ===== 登录页 ===== */
+.login-body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+}
+.login-box {
+    width: 320px;
+    background: var(--c-card);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 28px 28px 24px;
+}
+.login-title {
+    font-size: 18px;
+    font-weight: 600;
+    text-align: center;
+    margin-bottom: 18px;
+}
+.login-field { margin-bottom: 14px; }
+.login-field label {
+    display: block;
+    font-size: 13px;
+    color: var(--c-muted);
+    margin-bottom: 4px;
+}
+.login-field input {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    font-size: 14px;
+}
+.login-field input:focus {
+    outline: none;
+    border-color: var(--c-primary);
+}
+.login-btn {
+    width: 100%;
+    padding: 9px;
+    margin-top: 4px;
+    background: var(--c-primary);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius);
+    font-size: 14px;
+    cursor: pointer;
+}
+.login-btn:hover { background: #1d4ed8; }
+.nav-logout {
+    margin-left: 8px;
+    color: var(--c-err) !important;
+}
+
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {

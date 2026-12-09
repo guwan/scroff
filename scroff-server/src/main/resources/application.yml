@@ -100,6 +100,10 @@ scroff:
     # HTTP 端口的 GET/HEAD 请求自动 302 跳转到 https://IP:8443
     # （POST 等写请求不跳，避免影响脚本调用；设 false 则两个端口完全独立）
     redirect-http: true
+  # 控制台登录认证（生产建议把密码覆盖到 /opt/scroff-server/application-local.yml）
+  auth:
+    username: admin
+    password: xxk@123456
 
 logging:
   level:

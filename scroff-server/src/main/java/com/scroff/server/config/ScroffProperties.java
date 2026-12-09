@@ -20,6 +20,7 @@ public class ScroffProperties {
     private Adb adb = new Adb();
     private Schedule schedule = new Schedule();
     private Https https = new Https();
+    private Auth auth = new Auth();
 
     @Getter
     @Setter
@@ -115,5 +116,18 @@ public class ScroffProperties {
         private String alias = "scroff";
         /** HTTP 端口的 GET/HEAD 请求是否 302 跳转到 HTTPS（POST 等写请求不跳，避免破坏脚本调用） */
         private boolean redirectHttp = false;
+    }
+
+    /**
+     * 控制台登录认证（轻量 Session 方案，不引入 Spring Security）。
+     * 内网工具，账号密码配置在 yml（application-local.yml 可覆盖密码）。
+     */
+    @Getter
+    @Setter
+    public static class Auth {
+        /** 登录用户名 */
+        private String username = "admin";
+        /** 登录密码（明文配置，内网自用；如需更安全可在 yml 覆盖） */
+        private String password = "xxk@123456";
     }
 }
