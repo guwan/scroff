@@ -24,11 +24,13 @@ public interface ScreenLogRepository extends JpaRepository<ScreenLog, Long> {
      * - category/location 来自设备表（按设备当前分类/位置过滤），
      *   LEFT JOIN 保证设备已删除的日志仍能按其他条件查出来。
      * - startTime/endTime 为 executedAt 的闭区间。
+     * - scheduleId 按定时任务过滤（定时任务页"结果"标签跳转过来的溯源场景）。
      */
     @Query("""
             SELECT l FROM ScreenLog l
             LEFT JOIN Device d ON d.id = l.deviceId
             WHERE (:deviceId IS NULL OR l.deviceId = :deviceId)
+              AND (:scheduleId IS NULL OR l.scheduleId = :scheduleId)
               AND (:deviceName IS NULL OR l.deviceName LIKE %:deviceName%)
               AND (:action IS NULL OR l.action = :action)
               AND (:ip IS NULL OR l.deviceAddress LIKE %:ip%)
@@ -39,6 +41,7 @@ public interface ScreenLogRepository extends JpaRepository<ScreenLog, Long> {
             ORDER BY l.executedAt DESC, l.id DESC
             """)
     Page<ScreenLog> search(@Param("deviceId") Long deviceId,
+                           @Param("scheduleId") Long scheduleId,
                            @Param("deviceName") String deviceName,
                            @Param("action") ScreenLog.Action action,
                            @Param("ip") String ip,

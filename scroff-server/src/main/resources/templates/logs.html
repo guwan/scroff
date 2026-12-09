@@ -15,6 +15,15 @@
     <!-- 搜索条件（各条件独立）：GET 表单提交到 /logs，page 固定 0（重新搜索回第一页） -->
     <form method="get" action="/logs" class="filter-form">
         <input type="hidden" name="page" value="0"/>
+        <!-- 从定时任务页"结果"标签跳转过来时带上，普通搜索条件不清除它 -->
+        <input type="hidden" name="scheduleId" th:value="${scheduleId}" th:if="${scheduleId != null}"/>
+        <div class="filter-item" th:if="${scheduleId != null}">
+            <label>定时任务</label>
+            <span class="tag tag-info" title="正在查看此定时任务的执行日志">
+                <a th:href="@{'/logs'}" style="color:inherit;text-decoration:none;"
+                   th:text="${'定时任务 #' + scheduleId + ' ✕'}">#1 ✕</a>
+            </span>
+        </div>
         <div class="filter-item">
             <label for="fDevice">设备</label>
             <select id="fDevice" name="deviceId">
@@ -43,6 +52,8 @@
                 <option value="">全部</option>
                 <option value="ON" th:selected="${action == 'ON'}">ON（开屏）</option>
                 <option value="OFF" th:selected="${action == 'OFF'}">OFF（关屏）</option>
+                <option value="OPEN_FILE" th:selected="${action == 'OPEN_FILE'}">OPEN_FILE（打开文件）</option>
+                <option value="OPEN_APP" th:selected="${action == 'OPEN_APP'}">OPEN_APP（打开应用）</option>
             </select>
         </div>
         <div class="filter-item">

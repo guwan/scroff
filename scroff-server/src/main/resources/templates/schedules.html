@@ -28,7 +28,8 @@
         </tr>
         </thead>
         <tbody>
-        <tr th:each="s : ${page.content}">
+        <th:block th:each="s : ${page.content}">
+        <tr>
             <td th:text="${s.id}">1</td>
             <td th:text="${s.name}">--</td>
             <td>
@@ -58,8 +59,14 @@
             </td>
             <td th:text="${s.lastRunAt != null} ? ${#temporals.format(s.lastRunAt,'MM-dd HH:mm:ss')} : '-'">-</td>
             <td>
-                <span th:if="${s.lastRunStatus != null and s.lastRunStatus.name()=='SUCCESS'}" class="tag tag-ok">成功</span>
-                <span th:if="${s.lastRunStatus != null and s.lastRunStatus.name()=='FAILED'}"  class="tag tag-err">失败</span>
+                <!-- 点击"结果"标签展开/收起执行详情（失败原因溯源） -->
+                <span th:if="${s.lastRunStatus != null and s.lastRunStatus.name()=='SUCCESS'}"
+                      class="tag tag-ok tag-clickable" title="点击查看执行详情"
+                      th:attr="onclick=${'toggleRunDetail(' + s.id + ')'}">成功 ▾</span>
+                <span th:if="${s.lastRunStatus != null and s.lastRunStatus.name()=='FAILED'}"
+                      class="tag tag-err tag-clickable" title="点击查看失败原因"
+                      th:attr="onclick=${'toggleRunDetail(' + s.id + ')'}">失败 ▾</span>
+                <span th:if="${s.lastRunStatus == null}" class="muted">未执行</span>
             </td>
             <td class="actions">
                 <a class="btn btn-sm" th:href="@{'/schedules/' + ${s.id} + '/edit'}">编辑</a>
@@ -79,6 +86,26 @@
                 </form>
             </td>
         </tr>
+        <!-- 执行详情行：默认隐藏，点击上面的"结果"标签展开。
+             显示本次执行的完整消息（含失败原因/逐台失败明细）+ 该任务全部执行日志的入口 -->
+        <tr th:if="${s.lastRunStatus != null}" class="run-detail-row" th:id="${'run-detail-' + s.id}" style="display:none;">
+            <td colspan="9">
+                <div class="run-detail">
+                    <div class="run-detail-title" th:classappend="${s.lastRunStatus.name()=='FAILED'} ? 'run-detail-err' : 'run-detail-ok'">
+                        <span th:if="${s.lastRunStatus.name()=='FAILED'}">✕ 最近一次执行失败</span>
+                        <span th:if="${s.lastRunStatus.name()=='SUCCESS'}">✓ 最近一次执行成功</span>
+                        <span class="muted" th:text="${' · ' + (s.lastRunAt != null ? #temporals.format(s.lastRunAt,'yyyy-MM-dd HH:mm:ss') : '-')}">-</span>
+                    </div>
+                    <div class="run-detail-msg" th:if="${s.lastRunMessage != null and s.lastRunMessage.length() > 0}"
+                         th:text="${s.lastRunMessage}">--</div>
+                    <div class="run-detail-msg muted" th:if="${s.lastRunMessage == null or s.lastRunMessage.length() == 0}">无执行信息</div>
+                    <div class="run-detail-links">
+                        <a class="btn btn-sm" th:href="@{'/logs?scheduleId=' + ${s.id}}">查看此任务的执行日志 →</a>
+                    </div>
+                </div>
+            </td>
+        </tr>
+        </th:block>
         <tr th:if="${page.content.empty}">
             <td colspan="9" class="empty">还没有定时任务，<a href="/schedules/new">立即新建</a></td>
         </tr>
@@ -89,5 +116,15 @@
 </main>
 
 <footer th:replace="~{_layout :: footer}"></footer>
+
+<script>
+    // 展开/收起某个定时任务的执行详情行（失败原因溯源）
+    function toggleRunDetail(id) {
+        var row = document.getElementById('run-detail-' + id);
+        if (row) {
+            row.style.display = (row.style.display === 'none') ? '' : 'none';
+        }
+    }
+</script>
 </body>
 </html>

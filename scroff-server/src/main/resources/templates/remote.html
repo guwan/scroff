@@ -22,34 +22,50 @@
     <div id="errorMsg" class="alert alert-err" style="white-space:pre-line" hidden></div>
     <div id="infoMsg" class="alert alert-ok" hidden></div>
 
-    <!-- 虚拟按键栏 -->
-    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
-        <button class="btn btn-sm" onclick="sendKeycode(3)">Home</button>
-        <button class="btn btn-sm" onclick="sendKeycode(4)">返回</button>
-        <button class="btn btn-sm" onclick="sendKeycode(187)">最近任务</button>
-        <button class="btn btn-sm" onclick="sendKeycode(82)">菜单</button>
-        <span style="width:10px"></span>
-        <button class="btn btn-sm" onclick="sendKeycode(24)">音量+</button>
-        <button class="btn btn-sm" onclick="sendKeycode(25)">音量-</button>
-        <button class="btn btn-sm" onclick="sendKeycode(26)">电源键</button>
-        <span style="width:10px"></span>
-        <button class="btn btn-ok btn-sm" onclick="sendPower(true)">开屏</button>
-        <button class="btn btn-warn btn-sm" onclick="sendPower(false)">关屏</button>
-        <button class="btn btn-sm" onclick="sendJson({t:'rotate'})">旋转</button>
-        <button class="btn btn-sm" id="fitBtn" onclick="toggleFit()">1:1 原始</button>
-        <button class="btn btn-sm" id="fsBtn" onclick="toggleFullscreen()">⛶ 全屏</button>
-        <span style="width:10px"></span>
-        <input id="textInput" type="text" placeholder="输入文字后点发送（≤100 字符）"
-               maxlength="100" style="flex:1;min-width:160px;padding:6px;border:1px solid #ccc;border-radius:4px"/>
-        <button class="btn btn-sm btn-primary" onclick="sendText()">发送文字</button>
+    <!-- 虚拟按键栏：按功能分组 -->
+    <div class="remote-toolbar">
+        <div class="rt-group">
+            <span class="rt-label">导航</span>
+            <div class="rt-row">
+                <button class="btn btn-sm" onclick="sendKeycode(3)">⌂ Home</button>
+                <button class="btn btn-sm" onclick="sendKeycode(4)">↩ 返回</button>
+                <button class="btn btn-sm" onclick="sendKeycode(187)">▢ 最近任务</button>
+                <button class="btn btn-sm" onclick="sendKeycode(82)">☰ 菜单</button>
+            </div>
+        </div>
+        <div class="rt-group">
+            <span class="rt-label">电源 / 音量</span>
+            <div class="rt-row">
+                <button class="btn btn-sm" onclick="sendKeycode(24)">🔊 音量+</button>
+                <button class="btn btn-sm" onclick="sendKeycode(25)">🔉 音量-</button>
+                <button class="btn btn-sm" onclick="sendKeycode(26)">⏻ 电源键</button>
+            </div>
+        </div>
+        <div class="rt-group">
+            <span class="rt-label">屏幕</span>
+            <div class="rt-row">
+                <button class="btn btn-ok btn-sm" onclick="sendPower(true)">开屏</button>
+                <button class="btn btn-warn btn-sm" onclick="sendPower(false)">关屏</button>
+                <button class="btn btn-sm" onclick="sendJson({t:'rotate'})">⟳ 旋转</button>
+                <button class="btn btn-sm" id="fitBtn" onclick="toggleFit()">1:1 原始</button>
+                <button class="btn btn-sm" id="fsBtn" onclick="toggleFullscreen()">⛶ 全屏</button>
+            </div>
+        </div>
+        <div class="rt-group rt-group-grow">
+            <span class="rt-label">注入文字</span>
+            <div class="rt-row">
+                <input id="textInput" type="text" placeholder="输入文字后点发送（≤100 字符）" maxlength="100">
+                <button class="btn btn-sm btn-primary" onclick="sendText()">发送文字</button>
+            </div>
+        </div>
     </div>
 
     <!-- 投屏画面 -->
-    <div id="screenWrap" style="display:flex;justify-content:center;align-items:center;background:#111;border-radius:8px;padding:12px;min-height:300px">
+    <div id="screenWrap" class="remote-screen">
         <canvas id="screen" width="640" height="360"
-                style="max-width:100%;max-height:70vh;background:#222;touch-action:none;cursor:crosshair"></canvas>
+                style="max-width:100%;max-height:70vh;touch-action:none;cursor:crosshair"></canvas>
     </div>
-    <p class="muted" style="margin-top:6px">
+    <p class="muted remote-hint">
         在画面上点击/拖动即操作设备，滚轮 = 滑动，Esc = 返回键，双击画面 = 全屏。右侧输入框可注入文字。
     </p>
 </main>

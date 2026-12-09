@@ -40,6 +40,7 @@ public class LogController {
     public String list(@RequestParam(defaultValue = "0") int page,
                        @RequestParam(defaultValue = "30") int size,
                        @RequestParam(required = false) Long deviceId,
+                       @RequestParam(required = false) Long scheduleId,
                        @RequestParam(required = false) String deviceName,
                        @RequestParam(required = false) String action,
                        @RequestParam(required = false) String ip,
@@ -60,9 +61,9 @@ public class LogController {
         LocalDateTime to = parseDateTime(endTime);
 
         var resultPage = logRepo.search(
-                deviceId, dn, act, ipN, c, l, from, to, PageRequest.of(page, size));
+                deviceId, scheduleId, dn, act, ipN, c, l, from, to, PageRequest.of(page, size));
         PagerHelper.prepare(resultPage, model.asMap(), "/logs",
-                "deviceId", deviceId, "deviceName", dn,
+                "deviceId", deviceId, "scheduleId", scheduleId, "deviceName", dn,
                 "action", act != null ? act.name() : null,
                 "ip", ipN, "category", c, "location", l,
                 "startTime", startTime, "endTime", endTime,
@@ -70,6 +71,7 @@ public class LogController {
 
         // 回显搜索条件（分页链接也要带上）
         model.addAttribute("selectedDeviceId", deviceId);
+        model.addAttribute("scheduleId", scheduleId);
         model.addAttribute("deviceName", dn);
         model.addAttribute("action", act != null ? act.name() : null);
         model.addAttribute("ip", ipN);
@@ -77,7 +79,7 @@ public class LogController {
         model.addAttribute("location", l);
         model.addAttribute("fromStr", from != null ? from.toString() : null);
         model.addAttribute("toStr", to != null ? to.toString() : null);
-        model.addAttribute("hasFilter", deviceId != null || dn != null || act != null
+        model.addAttribute("hasFilter", deviceId != null || scheduleId != null || dn != null || act != null
                 || ipN != null || c != null || l != null || from != null || to != null);
         return "logs";
     }
