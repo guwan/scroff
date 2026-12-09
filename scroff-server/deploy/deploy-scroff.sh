@@ -196,11 +196,30 @@ systemctl start "$SERVICE_NAME"
 sleep 3
 systemctl status "$SERVICE_NAME" --no-pager || true
 
-# 验证
-if curl -fsS "http://127.0.0.1:${SCROFF_PORT}/" -o /dev/null; then
-    say "Web 响应 OK: http://<server-ip>:${SCROFF_PORT}"
+# 验证：轮询等待启动完成（Spring Boot 冷启动约 10 秒，最长等 90 秒）
+HTTPS_PORT=8443   # scroff.https 配置的附加 HTTPS 连接器（远程控制页用）
+
+wait_port() {  # $1=协议 http/https  $2=端口  $3=最长秒数
+    local deadline=$((SECONDS + $3))
+    while [ $SECONDS -lt $deadline ]; do
+        # -k：自签证书跳过校验（内网自签是预期行为）
+        if curl -kfsS "$1://127.0.0.1:$2/" -o /dev/null 2>/dev/null; then
+            return 0
+        fi
+        sleep 2
+    done
+    return 1
+}
+
+if wait_port http "$SCROFF_PORT" 90; then
+    say "HTTP  响应 OK: http://<server-ip>:${SCROFF_PORT}"
 else
-    warn "Web 未响应，排查: sudo journalctl -u $SERVICE_NAME -n 100"
+    warn "HTTP 未响应，排查: sudo journalctl -u $SERVICE_NAME -n 100"
+fi
+if wait_port https "$HTTPS_PORT" 90; then
+    say "HTTPS 响应 OK: https://<server-ip>:${HTTPS_PORT}（远程控制页用这个）"
+else
+    warn "HTTPS(${HTTPS_PORT}) 未响应：远程控制页将无法投屏（WebCodecs 需要 HTTPS）"
 fi
 
 # adb 启动
@@ -215,6 +234,7 @@ cat <<EOF
 
  当前版本:   $DEPLOYED_COMMIT
  Web URL:     http://<server-ip>:${SCROFF_PORT}
+ 远程控制:    https://<server-ip>:${HTTPS_PORT}  ← 自签证书，浏览器首次访问点"高级→继续前往"
  服务管理:    sudo systemctl {status|restart|stop} ${SERVICE_NAME}
  实时日志:    sudo journalctl -u ${SERVICE_NAME} -f
  历史 jar:    $SCROFF_HOME/scroff-server.jar.prev  (回滚: mv .prev scroff-server.jar)
