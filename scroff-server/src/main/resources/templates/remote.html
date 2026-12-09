@@ -36,6 +36,7 @@
         <button class="btn btn-ok btn-sm" onclick="sendPower(true)">开屏</button>
         <button class="btn btn-warn btn-sm" onclick="sendPower(false)">关屏</button>
         <button class="btn btn-sm" onclick="sendJson({t:'rotate'})">旋转</button>
+        <button class="btn btn-sm" id="fsBtn" onclick="toggleFullscreen()">⛶ 全屏</button>
         <span style="width:10px"></span>
         <input id="textInput" type="text" placeholder="输入文字后点发送（≤100 字符）"
                maxlength="100" style="flex:1;min-width:160px;padding:6px;border:1px solid #ccc;border-radius:4px"/>
@@ -43,12 +44,12 @@
     </div>
 
     <!-- 投屏画面 -->
-    <div style="display:flex;justify-content:center;background:#111;border-radius:8px;padding:12px;min-height:300px">
+    <div id="screenWrap" style="display:flex;justify-content:center;align-items:center;background:#111;border-radius:8px;padding:12px;min-height:300px">
         <canvas id="screen" width="640" height="360"
                 style="max-width:100%;max-height:70vh;background:#222;touch-action:none;cursor:crosshair"></canvas>
     </div>
     <p class="muted" style="margin-top:6px">
-        在画面上点击/拖动即操作设备，滚轮 = 滑动，Esc = 返回键。右侧输入框可注入文字。
+        在画面上点击/拖动即操作设备，滚轮 = 滑动，Esc = 返回键，双击画面 = 全屏。右侧输入框可注入文字。
     </p>
 </main>
 
@@ -372,11 +373,27 @@ canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
 }, { passive: false });
 
+/* 全屏切换：容器全屏（canvas 自适应居中），双击画面也可切换 */
+function toggleFullscreen() {
+    var wrap = document.getElementById('screenWrap');
+    if (document.fullscreenElement) {
+        document.exitFullscreen();
+    } else if (wrap.requestFullscreen) {
+        wrap.requestFullscreen();
+    }
+}
+document.getElementById('screenWrap').addEventListener('dblclick', toggleFullscreen);
+document.getElementById('screen').addEventListener('dblclick', function (e) { e.preventDefault(); });
+
 /* 键盘快捷键（输入框聚焦时除外）：Esc=返回，回车=确认 */
 document.addEventListener('keydown', function (e) {
     var tag = document.activeElement ? document.activeElement.tagName : '';
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-    if (e.key === 'Escape') { sendKeycode(4); e.preventDefault(); }
+    if (e.key === 'Escape') {
+        // 全屏时 Esc 只退出全屏，不重复发返回键
+        if (!document.fullscreenElement) { sendKeycode(4); }
+        e.preventDefault();
+    }
 });
 
 /* 文本框回车直接发送 */

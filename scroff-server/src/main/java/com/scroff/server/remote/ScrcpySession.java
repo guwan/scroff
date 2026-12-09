@@ -369,13 +369,19 @@ public class ScrcpySession {
 
     private void startControlDrain() {
         controlDrain = new Thread(() -> {
-            try (InputStream in = controlSocket.getInputStream()) {
+            // 不用 try-with-resources：线程意外退出时不能把 controlSocket 一起关掉，
+            // 否则后续控制指令写失败（socket 生命周期由 stop() 统一管理）
+            try {
+                InputStream in = controlSocket.getInputStream();
                 byte[] buf = new byte[4096];
                 while (in.read(buf) >= 0) {
                     // 丢弃设备→客户端方向的消息（剪贴板事件等）
                 }
-            } catch (IOException ignored) {
+                log.warn("scrcpy 控制流被设备端关闭: {} ({})", deviceName, address);
+            } catch (java.nio.channels.ClosedByInterruptException | java.net.SocketException ignored) {
                 // 会话结束时正常
+            } catch (IOException e) {
+                log.debug("scrcpy 控制流读取异常（会话可能已关闭）: {}: {}", deviceName, e.getMessage());
             }
         }, "scrcpy-drain-" + deviceId);
         controlDrain.setDaemon(true);
@@ -422,8 +428,10 @@ public class ScrcpySession {
                 controlOut.flush();
             }
         } catch (Exception e) {
-            log.warn("处理远程控制指令失败: {}: {}", deviceName, e.getMessage());
-            stop("控制指令失败: " + e.getMessage());
+            String detail = e.getMessage() != null ? e.getMessage() : e.getClass().getName();
+            log.warn("处理远程控制指令失败: {} ({})", deviceName, detail, e);
+            stop("控制指令失败: " + detail
+                    + (e instanceof java.io.IOException ? " | 设备端日志: " + deviceLogcatTail() : ""));
         }
     }
 
