@@ -179,24 +179,82 @@ public class ScrcpySession {
         adbProc = adbService.startDetached("-s", address, "shell", shellCmd);
         startStderrPump();
 
-        // 5) 连接 video socket（设备端 LocalServerSocket.accept 的第一个连接）
-        videoSocket = connectWithRetry();
+        // 5-7) 连接 video + control 两个 socket 并完成握手（带重试，见 handshakeWithRetry）
+        //      此时服务端 DesktopConnection.open 已返回，读到的数据有效
+        handshakeWithRetry();
+
+        // 8) 启动视频泵，恢复正常读超时（读到 EOF 说明 server 退出）；开启控制方向排空线程
+        videoSocket.setSoTimeout(0);
+        started = true;
+        startVideoPump();
+        startControlDrain();
+
+        // 9) 通知浏览器已就绪
+        sendJson("started", "name", deviceName, "width", videoWidth, "height", videoHeight);
+        log.info("远程控制会话已建立: {} ({}) tcp:{}", deviceName, address, localPort);
+    }
+
+    /**
+     * 连接两个 socket 并完成握手，带整体重试。
+     *
+     * <p>关键坑（真机实测确认）：adb forward 的 TCP 监听器会**立即接受**连接，
+     * 不等设备端 LocalServerSocket 就绪——app_process 启动需要约 1 秒，
+     * 过早连接时 adbd 转发失败会直接断开，表现为读第一个字节就 EOF。
+     * 因此「连接后 EOF / 读超时」必须当作连接失败重试（连 EOF 也要重连整套 socket）。
+     *
+     * <p>握手顺序（v2.7 协议）：先连 video、再连 control（两个都建好后服务端才发数据），
+     * 然后读 dummy byte(1B) → 设备名(64B) → video header(12B)。
+     */
+    private void handshakeWithRetry() throws IOException {
+        long deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MS;
+        IOException last = null;
+        int attempts = 0;
+        while (System.currentTimeMillis() < deadline) {
+            if (adbProc != null && !adbProc.isAlive()) {
+                throw new IOException("scrcpy server 进程已退出: " + stderrTailSummary()
+                        + " | 设备端日志: " + deviceLogcatTail());
+            }
+            attempts++;
+            try {
+                openAndHandshake();
+                log.info("scrcpy 握手成功: {} (第 {} 次尝试)", deviceName, attempts);
+                return;
+            } catch (IOException e) {
+                last = e;
+                closeQuietly(videoSocket);
+                videoSocket = null;
+                videoIn = null;
+                closeQuietly(controlSocket);
+                controlSocket = null;
+                controlOut = null;
+                try {
+                    Thread.sleep(CONNECT_RETRY_MS);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("连接被中断", ie);
+                }
+            }
+        }
+        throw new IOException("握手超时（" + CONNECT_TIMEOUT_MS + "ms/" + attempts + " 次尝试）: "
+                + (last != null ? last.getMessage() : "") + " | 设备端日志: " + deviceLogcatTail());
+    }
+
+    /** 单次尝试：连接两个 socket + 读完整握手数据。任何失败抛 IOException 由上层重试。 */
+    private void openAndHandshake() throws IOException {
+        // video socket（设备端 accept 的第一个连接）
+        videoSocket = new Socket();
+        videoSocket.connect(new InetSocketAddress("127.0.0.1", localPort), 1500);
         videoSocket.setTcpNoDelay(true);
         videoSocket.setSoTimeout(INITIAL_READ_TIMEOUT_MS);
         videoIn = new DataInputStream(videoSocket.getInputStream());
 
-        // 6) 连接 control socket（必须在读设备名/video header 之前！
-        //    v2.7 DesktopConnection.open 在 forward 模式下依次 accept video、control，
-        //    两个连接都建立后才会 sendDeviceMeta——先读后连会与服务端互相等待死锁）
+        // control socket（必须在读设备名/video header 之前！v2.7 先 accept 两个 socket 再发数据）
         controlSocket = new Socket();
-        controlSocket.connect(new InetSocketAddress("127.0.0.1", localPort), CONNECT_TIMEOUT_MS);
+        controlSocket.connect(new InetSocketAddress("127.0.0.1", localPort), 1500);
         controlSocket.setTcpNoDelay(true);
-        controlSocket.setSoTimeout(0); // 控制方向读由 drain 线程阻塞处理
         controlOut = controlSocket.getOutputStream();
-        startControlDrain();
 
-        // 7) 读握手数据（此时服务端 DesktopConnection.open 已返回）
-        // dummy byte（send_dummy_byte 默认 true：设备端 accept 后先发 1 字节）
+        // dummy byte（send_dummy_byte 默认 true：设备端 accept video 后先发 1 字节）
         int dummy = videoIn.readUnsignedByte();
         if (dummy != 0) {
             throw new IOException("video socket 握手异常：第一个字节=" + dummy);
@@ -209,6 +267,7 @@ public class ScrcpySession {
         log.info("scrcpy 会话设备名: [{}] ({})", metaName, deviceName);
 
         // 12 字节 video header：codecId(4) + width(4) + height(4)
+        // 注意部分盒子（如 A133）上报占位尺寸（64x0），真实分辨率以 SPS 为准，仅供展示
         byte[] header = new byte[12];
         videoIn.readFully(header);
         ByteBuffer hb = ByteBuffer.wrap(header);
@@ -216,40 +275,18 @@ public class ScrcpySession {
         videoWidth = hb.getInt();
         videoHeight = hb.getInt();
         log.info("scrcpy 视频流: codecId={} size={}x{}", codecId, videoWidth, videoHeight);
-
-        // 8) 启动视频泵，恢复正常读超时（读到 EOF 说明 server 退出）
-        videoSocket.setSoTimeout(0);
-        started = true;
-        startVideoPump();
-
-        // 9) 通知浏览器已就绪
-        sendJson("started", "name", deviceName, "width", videoWidth, "height", videoHeight);
-        log.info("远程控制会话已建立: {} ({}) tcp:{}", deviceName, address, localPort);
     }
 
-    private Socket connectWithRetry() throws IOException {
-        long deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MS;
-        IOException last = null;
-        while (System.currentTimeMillis() < deadline) {
-            if (adbProc != null && !adbProc.isAlive()) {
-                throw new IOException("scrcpy server 进程已退出: " + stderrTailSummary());
+    /** 失败诊断：抓设备端 scrcpy 日志尾部（tag=scrcpy），帮助定位 server 崩溃原因 */
+    private String deviceLogcatTail() {
+        try {
+            var r = adbService.execShell(address, "logcat -d -s scrcpy -t 30");
+            if (r.isSuccess() && !r.getStdout().isEmpty()) {
+                return r.getStdout().replace('\n', ' ').trim();
             }
-            try {
-                Socket s = new Socket();
-                s.connect(new InetSocketAddress("127.0.0.1", localPort), 1500);
-                return s;
-            } catch (IOException e) {
-                last = e;
-                try {
-                    Thread.sleep(CONNECT_RETRY_MS);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    throw new IOException("连接被中断", ie);
-                }
-            }
+        } catch (Exception ignored) {
         }
-        throw new IOException("连接 video socket 超时（" + CONNECT_TIMEOUT_MS + "ms）: "
-                + (last != null ? last.getMessage() : "") + " " + stderrTailSummary());
+        return "";
     }
 
     // ------------------------------------------------------------------
