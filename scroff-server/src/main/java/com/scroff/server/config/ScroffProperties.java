@@ -113,5 +113,7 @@ public class ScroffProperties {
         private String password = "scroff123";
         /** keystore 里的 key 别名 */
         private String alias = "scroff";
+        /** HTTP 端口的 GET/HEAD 请求是否 302 跳转到 HTTPS（POST 等写请求不跳，避免破坏脚本调用） */
+        private boolean redirectHttp = false;
     }
 }

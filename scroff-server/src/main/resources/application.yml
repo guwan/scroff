@@ -97,6 +97,9 @@ scroff:
     keystore: ssl/scroff-https.p12
     password: scroff123
     alias: scroff
+    # HTTP 端口的 GET/HEAD 请求自动 302 跳转到 https://IP:8443
+    # （POST 等写请求不跳，避免影响脚本调用；设 false 则两个端口完全独立）
+    redirect-http: true
 
 logging:
   level:
