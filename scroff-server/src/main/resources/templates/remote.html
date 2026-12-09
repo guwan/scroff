@@ -36,6 +36,7 @@
         <button class="btn btn-ok btn-sm" onclick="sendPower(true)">开屏</button>
         <button class="btn btn-warn btn-sm" onclick="sendPower(false)">关屏</button>
         <button class="btn btn-sm" onclick="sendJson({t:'rotate'})">旋转</button>
+        <button class="btn btn-sm" id="fitBtn" onclick="toggleFit()">1:1 原始</button>
         <button class="btn btn-sm" id="fsBtn" onclick="toggleFullscreen()">⛶ 全屏</button>
         <span style="width:10px"></span>
         <input id="textInput" type="text" placeholder="输入文字后点发送（≤100 字符）"
@@ -204,6 +205,7 @@ function drawFrame(frame) {
     if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
         canvas.width = frame.displayWidth;
         canvas.height = frame.displayHeight;
+        applyFit(); // 1:1 模式下 canvas 尺寸变化后重新套用像素尺寸
     }
     ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
     frameSize = { w: frame.displayWidth, h: frame.displayHeight };
@@ -373,6 +375,35 @@ canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
 }, { passive: false });
 
+/* 显示模式：fit=适应窗口（默认），1x1=按设备原生像素尺寸显示（容器可滚动）。
+   视频流本身不受 max-size 限制（服务端默认原生分辨率），1:1 模式下每个视频像素
+   对应一个屏幕像素，最清晰。canvas 尺寸随帧变化时需重新应用。 */
+var fitMode = 'fit';
+function toggleFit() {
+    fitMode = fitMode === 'fit' ? '1x1' : 'fit';
+    applyFit();
+    document.getElementById('fitBtn').textContent = fitMode === '1x1' ? '适应窗口' : '1:1 原始';
+}
+function applyFit() {
+    var wrap = document.getElementById('screenWrap');
+    var inFs = !!document.fullscreenElement;
+    if (fitMode === '1x1' && canvas.width > 0) {
+        canvas.style.maxWidth = 'none';
+        canvas.style.maxHeight = 'none';
+        canvas.style.width = canvas.width + 'px';
+        canvas.style.height = canvas.height + 'px';
+        wrap.style.overflow = 'auto';
+        wrap.style.justifyContent = 'flex-start';
+    } else {
+        canvas.style.maxWidth = '100%';
+        canvas.style.maxHeight = inFs ? '100vh' : '70vh';
+        canvas.style.width = 'auto';
+        canvas.style.height = 'auto';
+        wrap.style.overflow = 'hidden';
+        wrap.style.justifyContent = 'center';
+    }
+}
+
 /* 全屏切换：容器全屏（canvas 自适应居中），双击画面也可切换 */
 function toggleFullscreen() {
     var wrap = document.getElementById('screenWrap');
@@ -381,6 +412,8 @@ function toggleFullscreen() {
     } else if (wrap.requestFullscreen) {
         wrap.requestFullscreen();
     }
+    // 全屏切换后 fit 的 max-height 基准不同（70vh ↔ 100vh）
+    setTimeout(applyFit, 50);
 }
 document.getElementById('screenWrap').addEventListener('dblclick', toggleFullscreen);
 document.getElementById('screen').addEventListener('dblclick', function (e) { e.preventDefault(); });

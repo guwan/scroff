@@ -21,6 +21,7 @@ public class ScroffProperties {
     private Schedule schedule = new Schedule();
     private Https https = new Https();
     private Auth auth = new Auth();
+    private Remote remote = new Remote();
 
     @Getter
     @Setter
@@ -116,6 +117,21 @@ public class ScroffProperties {
         private String alias = "scroff";
         /** HTTP 端口的 GET/HEAD 请求是否 302 跳转到 HTTPS（POST 等写请求不跳，避免破坏脚本调用） */
         private boolean redirectHttp = false;
+    }
+
+    /**
+     * 远程控制投屏参数。默认不限制分辨率（原生 1:1 最清晰），
+     * 设备屏幕很大或带宽紧张时可在 yml 里限制 max-size（长边像素）。
+     */
+    @Getter
+    @Setter
+    public static class Remote {
+        /** 视频长边上限（像素），0 = 不限制（设备原生分辨率） */
+        private int maxSize = 0;
+        /** 最大帧率 */
+        private int maxFps = 10;
+        /** 视频码率（bps） */
+        private long bitRate = 8_000_000L;
     }
 
     /**

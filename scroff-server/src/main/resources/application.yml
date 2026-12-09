@@ -104,6 +104,12 @@ scroff:
   auth:
     username: admin
     password: xxk@123456
+  # 远程控制投屏：默认设备原生分辨率（max-size: 0 不限制），1:1 显示最清晰；
+  # 带宽/性能紧张时可限制，如 max-size: 1024（长边像素）
+  remote:
+    max-size: 0
+    max-fps: 10
+    bit-rate: 8000000
 
 logging:
   level:

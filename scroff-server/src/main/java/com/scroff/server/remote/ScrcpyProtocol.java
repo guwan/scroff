@@ -112,7 +112,7 @@ public final class ScrcpyProtocol {
      */
     public static byte[] injectTouch(int action, int x, int y, int w, int h, float pressure) {
         // type(1) + action(1) + pointerId(8) + x(4) + y(4) + w(2) + h(2) + pressure(2) + actionButton(4) + buttons(4)
-        ByteBuffer b = ByteBuffer.allocate(28);
+        ByteBuffer b = ByteBuffer.allocate(32);
         b.put((byte) TYPE_INJECT_TOUCH_EVENT);
         b.put((byte) action);
         b.putLong(-1); // pointerId=-1：模拟鼠标（与 scrcpy client 的 POINTER_ID_MOUSE 一致）

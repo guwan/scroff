@@ -62,6 +62,7 @@ public class ScrcpySession {
     private final String deviceName;
     private final String address;
     private final AdbService adbService;
+    private final com.scroff.server.config.ScroffProperties props;
     private final File serverJar;
     private final int scid;
     private final String abstractName;
@@ -89,7 +90,8 @@ public class ScrcpySession {
 
     public ScrcpySession(long deviceId, String deviceName, String address,
                          AdbService adbService, File serverJar,
-                         int scid, int localPort, WebSocketSession ws) {
+                         int scid, int localPort, WebSocketSession ws,
+                         com.scroff.server.config.ScroffProperties props) {
         this.deviceId = deviceId;
         this.deviceName = deviceName;
         this.address = address;
@@ -99,6 +101,7 @@ public class ScrcpySession {
         this.localPort = localPort;
         this.abstractName = ScrcpyProtocol.abstractSocketName(scid);
         this.ws = ws;
+        this.props = props;
     }
 
     public long getDeviceId() {
@@ -174,7 +177,10 @@ public class ScrcpySession {
                 + " scid=" + String.format("%08x", scid)
                 + " tunnel_forward=true"
                 + " video=true audio=false control=true"
-                + " max_size=1024 max_fps=10 video_bit_rate=4000000 video_codec=h264"
+                + " max_size=" + props.getRemote().getMaxSize()
+                + " max_fps=" + props.getRemote().getMaxFps()
+                + " video_bit_rate=" + props.getRemote().getBitRate()
+                + " video_codec=h264"
                 + " cleanup=true";
         adbProc = adbService.startDetached("-s", address, "shell", shellCmd);
         startStderrPump();

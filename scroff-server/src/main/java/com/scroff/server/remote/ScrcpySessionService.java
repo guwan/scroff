@@ -42,6 +42,7 @@ public class ScrcpySessionService {
     private static final String SERVER_JAR_RESOURCE = "scrcpy/scrcpy-server-v2.7.jar";
 
     private final AdbService adbService;
+    private final com.scroff.server.config.ScroffProperties props;
     private final DeviceRepository deviceRepo;
     private final DeviceManager deviceManager;
 
@@ -73,7 +74,7 @@ public class ScrcpySessionService {
                 return;
             }
             // 原子占位：防止两个标签页同时通过检查、并发建链
-            ScrcpySession reserved = new ScrcpySession(deviceId, "", "", adbService, null, 0, 0, ws);
+            ScrcpySession reserved = new ScrcpySession(deviceId, "", "", adbService, null, 0, 0, ws, props);
             ScrcpySession prev = sessions.putIfAbsent(deviceId, reserved);
             if (prev != null) {
                 busy(ws, "该设备正在建立远程控制连接，请稍后再试");
@@ -103,7 +104,7 @@ public class ScrcpySessionService {
 
                 ScrcpySession s = new ScrcpySession(
                         deviceId, fresh.getName(), fresh.getAddress(),
-                        adbService, jar, scid, localPort, ws);
+                        adbService, jar, scid, localPort, ws, props);
                 // 替换占位会话（期间若有新连接请求，会命中上面的 busy 检查）
                 sessions.put(deviceId, s);
                 session = s;
@@ -130,12 +131,12 @@ public class ScrcpySessionService {
 
     /** 通知浏览器会话失败并断开其 WS（用于拒绝/建链失败场景，这类连接没有会话归属） */
     private void busy(WebSocketSession ws, String reason) {
-        new ScrcpySession(0, "", "", adbService, null, 0, 0, ws).sendJson("stopped", "reason", reason);
+        new ScrcpySession(0, "", "", adbService, null, 0, 0, ws, props).sendJson("stopped", "reason", reason);
         closeWsQuietly(ws);
     }
 
     private void stopped(WebSocketSession ws, String reason) {
-        new ScrcpySession(0, "", "", adbService, null, 0, 0, ws).sendJson("stopped", "reason", reason);
+        new ScrcpySession(0, "", "", adbService, null, 0, 0, ws, props).sendJson("stopped", "reason", reason);
         closeWsQuietly(ws);
     }
 
