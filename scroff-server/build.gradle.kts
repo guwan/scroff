@@ -41,6 +41,9 @@ dependencies {
     // Apache POI：设备批量导入的 Excel 模板生成与解析
     implementation("org.apache.poi:poi-ooxml:5.3.0")
 
+    // WebSocket：远程控制页的 H.264 视频流转发 + 控制指令双向通道
+    implementation("org.springframework.boot:spring-boot-starter-websocket")
+
     // 测试
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

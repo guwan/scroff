@@ -120,6 +120,8 @@
                     <button class="btn btn-sm dropdown-toggle" type="button" onclick="toggleDropdown(this)">操作 ▼</button>
                     <div class="dropdown-menu">
                         <!-- 控制类：高频操作放最上面 -->
+                        <a class="dropdown-item item-ok" target="_blank"
+                           th:href="@{'/devices/' + ${d.id} + '/remote'}">远程控制</a>
                         <form method="post" th:action="@{'/devices/' + ${d.id} + '/on'}" style="margin:0">
                             <button class="dropdown-item item-ok" type="submit">开屏</button>
                         </form>

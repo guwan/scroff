@@ -199,6 +199,38 @@ public class AdbService {
     }
 
     /**
+     * 启动一个不被 commandTimeout 管理的常驻 adb 进程（远程控制会话用）。
+     *
+     * <p>与 {@link #exec} 的区别：exec 会在 commandTimeout 后 destroyForcibly，
+     * 而 scrcpy server 这类进程需要一直运行直到会话结束。
+     * 调用方自行持有 Process，负责 destroy。
+     *
+     * @return adb 子进程
+     * @throws IllegalStateException 未配置 ADB profile
+     * @throws java.io.IOException   adb 不可执行或进程启动失败
+     */
+    public Process startDetached(String... args) throws java.io.IOException {
+        AdbProfile active = resolveActiveProfile();
+        if (active == null) {
+            throw new IllegalStateException("未配置任何 ADB profile，请到 /settings 页面配置");
+        }
+        String exePath = active.getExecutable();
+        File exe = new File(exePath);
+        if (!exe.canExecute()) {
+            throw new IllegalStateException("adb 不可执行: " + exe.getAbsolutePath()
+                    + "（当前 profile: " + active.getId() + "）");
+        }
+        List<String> cmd = new ArrayList<>();
+        cmd.add(exePath);
+        if (active.getArgs() != null) cmd.addAll(active.getArgs());
+        for (String a : args) cmd.add(a);
+        log.debug("启动常驻 adb 进程 [profile={}]: {}", active.getId(), String.join(" ", cmd));
+        return new ProcessBuilder(cmd)
+                .redirectErrorStream(false)
+                .start();
+    }
+
+    /**
      * 连接到指定 host:port。
      * adb connect 本身幂等，重复调用安全。
      */

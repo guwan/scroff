@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{_layout :: head('远程控制')}"></head>
+<body>
+
+<nav th:replace="~{_layout :: navbar('devices')}"></nav>
+
+<main class="container" th:attr="data-device-id=${deviceId}">
+    <div class="page-header">
+        <h1>
+            远程控制：<span th:text="${deviceName}">--</span>
+            <code th:text="${deviceAddress}">--</code>
+        </h1>
+        <div class="header-actions">
+            <span id="connStatus" class="tag tag-off">连接中…</span>
+            <span id="fpsInfo" class="muted"></span>
+            <a class="btn btn-default" href="/devices">返回设备列表</a>
+        </div>
+    </div>
+
+    <div id="errorMsg" class="alert alert-err" hidden></div>
+    <div id="infoMsg" class="alert alert-ok" hidden></div>
+
+    <!-- 虚拟按键栏 -->
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+        <button class="btn btn-sm" onclick="sendKeycode(3)">Home</button>
+        <button class="btn btn-sm" onclick="sendKeycode(4)">返回</button>
+        <button class="btn btn-sm" onclick="sendKeycode(187)">最近任务</button>
+        <button class="btn btn-sm" onclick="sendKeycode(82)">菜单</button>
+        <span style="width:10px"></span>
+        <button class="btn btn-sm" onclick="sendKeycode(24)">音量+</button>
+        <button class="btn btn-sm" onclick="sendKeycode(25)">音量-</button>
+        <button class="btn btn-sm" onclick="sendKeycode(26)">电源键</button>
+        <span style="width:10px"></span>
+        <button class="btn btn-ok btn-sm" onclick="sendPower(true)">开屏</button>
+        <button class="btn btn-warn btn-sm" onclick="sendPower(false)">关屏</button>
+        <button class="btn btn-sm" onclick="sendJson({t:'rotate'})">旋转</button>
+        <span style="width:10px"></span>
+        <input id="textInput" type="text" placeholder="输入文字后点发送（≤100 字符）"
+               maxlength="100" style="flex:1;min-width:160px;padding:6px;border:1px solid #ccc;border-radius:4px"/>
+        <button class="btn btn-sm btn-primary" onclick="sendText()">发送文字</button>
+    </div>
+
+    <!-- 投屏画面 -->
+    <div style="display:flex;justify-content:center;background:#111;border-radius:8px;padding:12px;min-height:300px">
+        <canvas id="screen" width="640" height="360"
+                style="max-width:100%;max-height:70vh;background:#222;touch-action:none;cursor:crosshair"></canvas>
+    </div>
+    <p class="muted" style="margin-top:6px">
+        在画面上点击/拖动即操作设备，滚轮 = 滑动，Esc = 返回键。右侧输入框可注入文字。
+    </p>
+</main>
+
+<footer th:replace="~{_layout :: footer}"></footer>
+
+<script>
+/* ================================================================
+ * Scroff 远程控制前端
+ *
+ * 协议：
+ *   服务端 → 浏览器 二进制：[1B tag][8B pts][payload]
+ *     tag: 1=codec config(SPS/PPS)  2=key frame  3=delta frame
+ *   服务端 → 浏览器 文本 JSON：{event:"started"|"stopped"|"info", ...}
+ *   浏览器 → 服务端 文本 JSON：{t:"touch"|"scroll"|"keycode"|"text"|"power"|"wake"|"rotate", ...}
+ *
+ * 解码：WebCodecs VideoDecoder（Chrome/Edge 94+），H.264 Annex B 裸流
+ * ================================================================ */
+
+var deviceId = document.querySelector('main').dataset.deviceId;
+var ws = null;
+var decoder = null;
+var canvas = document.getElementById('screen');
+var ctx = canvas.getContext('2d');
+var frameSize = null;      // 最近解码帧尺寸 {w,h}（触控坐标换算基准）
+var tsCounter = 0;         // pts 缺失时的兜底时间戳
+var frameTotal = 0;
+var dragging = false;
+var stopped = false;
+
+/* ---------- 状态提示 ---------- */
+function setStatus(text, css) {
+    var el = document.getElementById('connStatus');
+    el.textContent = text;
+    el.className = 'tag ' + css;
+}
+function showError(msg) {
+    var el = document.getElementById('errorMsg');
+    el.textContent = msg;
+    el.hidden = false;
+}
+function hideError() {
+    document.getElementById('errorMsg').hidden = true;
+}
+
+/* ---------- WebSocket ---------- */
+function connect() {
+    stopped = false;
+    setStatus('连接中…', 'tag-off');
+    hideError();
+    var proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(proto + '://' + location.host + '/ws/remote/' + deviceId);
+    ws.binaryType = 'arraybuffer';
+
+    ws.onmessage = function (e) {
+        if (typeof e.data === 'string') {
+            handleJson(JSON.parse(e.data));
+        } else {
+            handleVideo(new DataView(e.data));
+        }
+    };
+    ws.onclose = function () {
+        if (!stopped) {
+            setStatus('已断开', 'tag-err');
+            showError('连接已断开。刷新页面可重新连接。');
+        }
+    };
+    ws.onerror = function () {};
+}
+
+function handleJson(m) {
+    if (m.event === 'started') {
+        setStatus('已连接', 'tag-ok');
+        hideError();
+        frameTotal = 0;
+    } else if (m.event === 'stopped') {
+        stopped = true;
+        setStatus('已停止', 'tag-err');
+        showError('会话已结束：' + (m.reason || '未知原因') + '（刷新页面可重连）');
+        releaseDecoder();
+    } else if (m.event === 'info') {
+        document.getElementById('infoMsg').textContent = m.msg || '';
+        document.getElementById('infoMsg').hidden = false;
+        setTimeout(function () { document.getElementById('infoMsg').hidden = true; }, 4000);
+    }
+}
+
+/* ---------- 视频接收与解码 ---------- */
+function handleVideo(dv) {
+    if (dv.byteLength < 9) return;
+    var tag = dv.getUint8(0);
+    var pts = Number(dv.getBigUint64(1));
+    var payload = new Uint8Array(dv.buffer, dv.byteOffset + 9, dv.byteLength - 9);
+
+    if (tag === 1) {
+        // codec config 包（SPS+PPS）：初始化或旋转后重建解码器
+        reconfigureDecoder(payload);
+        return;
+    }
+    if (!decoder || decoder.state !== 'configured') return;
+
+    var chunk = new EncodedVideoChunk({
+        type: tag === 2 ? 'key' : 'delta',
+        timestamp: pts > 0 ? pts : (tsCounter += 33333),
+        data: payload
+    });
+    try {
+        decoder.decode(chunk);
+        frameTotal++;
+    } catch (err) {
+        // 解码队列异常：重建等下一个 config 包
+        releaseDecoder();
+        showErrorOnce('解码异常，等待画面恢复…: ' + err.message);
+    }
+}
+
+function reconfigureDecoder(configBytes) {
+    releaseDecoder();
+    var codecStr = parseAvcCodecString(configBytes) || 'avc1.640029';
+    decoder = new VideoDecoder({
+        output: drawFrame,
+        error: function (e) {
+            releaseDecoder();
+            showErrorOnce('解码器错误: ' + e.message);
+        }
+    });
+    decoder.configure({ codec: codecStr, optimizeForLatency: true });
+}
+
+function releaseDecoder() {
+    if (decoder) {
+        try { decoder.close(); } catch (e) {}
+        decoder = null;
+    }
+}
+
+function drawFrame(frame) {
+    // 画布尺寸跟随视频帧，CSS 负责等比缩放
+    if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
+        canvas.width = frame.displayWidth;
+        canvas.height = frame.displayHeight;
+    }
+    ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
+    frameSize = { w: frame.displayWidth, h: frame.displayHeight };
+    frame.close();
+    updateFps();
+}
+
+var lastFpsTime = 0, lastFpsCount = 0;
+function updateFps() {
+    var now = Date.now();
+    if (now - lastFpsTime >= 2000) {
+        var fps = Math.round((frameTotal - lastFpsCount) * 1000 / (now - lastFpsTime));
+        document.getElementById('fpsInfo').textContent = frameSize
+            ? frameSize.w + 'x' + frameSize.h + ' · ' + fps + ' fps · 共 ' + frameTotal + ' 帧' : '';
+        lastFpsTime = now;
+        lastFpsCount = frameTotal;
+    }
+}
+
+var errTimer = null;
+function showErrorOnce(msg) {
+    showError(msg);
+    clearTimeout(errTimer);
+    errTimer = setTimeout(hideError, 5000);
+}
+
+/* 从 Annex B 数据里找 SPS（NAL type=7）拼 WebCodecs codec 字符串 */
+function parseAvcCodecString(bytes) {
+    for (var i = 0; i + 4 < bytes.length; i++) {
+        if (bytes[i] === 0 && bytes[i + 1] === 0) {
+            var nalStart = -1;
+            if (bytes[i + 2] === 1) nalStart = i + 3;
+            else if (i + 3 < bytes.length && bytes[i + 2] === 0 && bytes[i + 3] === 1) nalStart = i + 4;
+            if (nalStart >= 0 && (bytes[nalStart] & 0x1f) === 7 && nalStart + 3 < bytes.length) {
+                var hex = function (b) { return ('0' + b.toString(16)).slice(-2); };
+                return 'avc1.' + hex(bytes[nalStart + 1]) + hex(bytes[nalStart + 2]) + hex(bytes[nalStart + 3]);
+            }
+        }
+    }
+    return null;
+}
+
+/* ---------- 控制指令发送 ---------- */
+function sendJson(obj) {
+    if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify(obj));
+    }
+}
+function sendKeycode(code) {
+    sendJson({ t: 'keycode', code: code });
+}
+function sendPower(on) {
+    sendJson({ t: 'power', on: on });
+}
+function sendText() {
+    var input = document.getElementById('textInput');
+    var text = input.value;
+    if (!text) return;
+    sendJson({ t: 'text', text: text });
+    input.value = '';
+}
+
+/* 画布坐标 → 视频坐标 */
+function toVideoCoords(e) {
+    if (!frameSize) return null;
+    var rect = canvas.getBoundingClientRect();
+    var x = Math.round((e.clientX - rect.left) * frameSize.w / rect.width);
+    var y = Math.round((e.clientY - rect.top) * frameSize.h / rect.height);
+    x = Math.max(0, Math.min(frameSize.w - 1, x));
+    y = Math.max(0, Math.min(frameSize.h - 1, y));
+    return { x: x, y: y, w: frameSize.w, h: frameSize.h };
+}
+
+canvas.addEventListener('pointerdown', function (e) {
+    var c = toVideoCoords(e);
+    if (!c) return;
+    dragging = true;
+    canvas.setPointerCapture(e.pointerId);
+    sendJson({ t: 'touch', a: 0, x: c.x, y: c.y, w: c.w, h: c.h });
+    e.preventDefault();
+});
+canvas.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    var c = toVideoCoords(e);
+    if (c) sendJson({ t: 'touch', a: 2, x: c.x, y: c.y, w: c.w, h: c.h });
+});
+canvas.addEventListener('pointerup', function (e) {
+    if (!dragging) return;
+    dragging = false;
+    var c = toVideoCoords(e);
+    if (c) sendJson({ t: 'touch', a: 1, x: c.x, y: c.y, w: c.w, h: c.h });
+});
+canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+canvas.addEventListener('wheel', function (e) {
+    var c = toVideoCoords(e);
+    if (c) sendJson({ t: 'scroll', x: c.x, y: c.y, w: c.w, h: c.h, dy: e.deltaY > 0 ? 1 : -1 });
+    e.preventDefault();
+}, { passive: false });
+
+/* 键盘快捷键（输入框聚焦时除外）：Esc=返回，回车=确认 */
+document.addEventListener('keydown', function (e) {
+    var tag = document.activeElement ? document.activeElement.tagName : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.key === 'Escape') { sendKeycode(4); e.preventDefault(); }
+});
+
+/* 文本框回车直接发送 */
+document.getElementById('textInput').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') sendText();
+});
+
+/* 启动：WebCodecs 不可用时给出明确提示 */
+if (!('VideoDecoder' in window)) {
+    setStatus('浏览器不支持', 'tag-err');
+    showError('当前浏览器不支持 WebCodecs（需要 Chrome / Edge 94+），无法显示投屏画面。');
+} else {
+    connect();
+}
+</script>
+</body>
+</html>
