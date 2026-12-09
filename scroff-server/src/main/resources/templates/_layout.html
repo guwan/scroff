@@ -6,22 +6,33 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title th:text="${title} + ' · Scroff 控制台'">Scroff</title>
+    <link rel="stylesheet" href="/css/vendor/bootstrap.min.css">
     <link rel="stylesheet" href="/css/scroff.css">
+    <script src="/js/vendor/bootstrap.bundle.min.js" defer></script>
 </head>
 
 <body>
 
-<nav th:fragment="navbar(active)" class="navbar">
+<nav th:fragment="navbar(active)" class="navbar navbar-expand-md navbar-light scroff-navbar sticky-top">
     <div class="nav-inner">
-        <a class="brand" href="/">📺 Scroff</a>
-        <div class="nav-links">
-            <a href="/"          th:classappend="${active=='dashboard'} ? 'active' : ''">总览</a>
-            <a href="/devices"   th:classappend="${active=='devices'}   ? 'active' : ''">设备</a>
-            <a href="/schedules" th:classappend="${active=='schedules'} ? 'active' : ''">定时</a>
-            <a href="/logs"      th:classappend="${active=='logs'}      ? 'active' : ''">日志</a>
-            <a href="/settings"  th:classappend="${active=='settings'}  ? 'active' : ''">设置</a>
-            <a href="/help"      th:classappend="${active=='help'}      ? 'active' : ''">帮助</a>
-            <a href="/logout" class="nav-logout" title="退出登录">退出</a>
+        <a class="brand" href="/">
+            <span class="brand-icon">📺</span>
+            <span class="brand-text">Scroff</span>
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#scroffNav"
+                aria-controls="scroffNav" aria-expanded="false" aria-label="切换导航">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="scroffNav">
+            <div class="nav-links">
+                <a href="/"          th:classappend="${active=='dashboard'} ? 'active' : ''">总览</a>
+                <a href="/devices"   th:classappend="${active=='devices'}   ? 'active' : ''">设备</a>
+                <a href="/schedules" th:classappend="${active=='schedules'} ? 'active' : ''">定时</a>
+                <a href="/logs"      th:classappend="${active=='logs'}      ? 'active' : ''">日志</a>
+                <a href="/settings"  th:classappend="${active=='settings'}  ? 'active' : ''">设置</a>
+                <a href="/help"      th:classappend="${active=='help'}      ? 'active' : ''">帮助</a>
+                <a href="/logout" class="nav-logout" title="退出登录">退出</a>
+            </div>
         </div>
     </div>
 </nav>

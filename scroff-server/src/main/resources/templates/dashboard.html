@@ -11,25 +11,40 @@
     <h1>总览</h1>
 
     <div class="cards">
-        <div class="card">
-            <div class="card-label">设备总数</div>
-            <div class="card-value" th:text="${deviceStats['total']}">0</div>
+        <div class="stat">
+            <div class="stat-icon">🖥️</div>
+            <div>
+                <div class="stat-label">设备总数</div>
+                <div class="stat-value" th:text="${deviceStats['total']}">0</div>
+            </div>
         </div>
-        <div class="card card-ok">
-            <div class="card-label">在线</div>
-            <div class="card-value" th:text="${deviceStats['online']}">0</div>
+        <div class="stat stat-ok">
+            <div class="stat-icon">🟢</div>
+            <div>
+                <div class="stat-label">在线</div>
+                <div class="stat-value" th:text="${deviceStats['online']}">0</div>
+            </div>
         </div>
-        <div class="card card-warn">
-            <div class="card-label">离线</div>
-            <div class="card-value" th:text="${deviceStats['offline']}">0</div>
+        <div class="stat stat-off">
+            <div class="stat-icon">⚪</div>
+            <div>
+                <div class="stat-label">离线</div>
+                <div class="stat-value" th:text="${deviceStats['offline']}">0</div>
+            </div>
         </div>
-        <div class="card card-err">
-            <div class="card-label">异常</div>
-            <div class="card-value" th:text="${deviceStats['error']}">0</div>
+        <div class="stat stat-err">
+            <div class="stat-icon">⚠️</div>
+            <div>
+                <div class="stat-label">异常</div>
+                <div class="stat-value" th:text="${deviceStats['error']}">0</div>
+            </div>
         </div>
-        <div class="card">
-            <div class="card-label">启用定时任务</div>
-            <div class="card-value" th:text="${scheduleCount}">0</div>
+        <div class="stat">
+            <div class="stat-icon">⏰</div>
+            <div>
+                <div class="stat-label">启用定时任务</div>
+                <div class="stat-value" th:text="${scheduleCount}">0</div>
+            </div>
         </div>
     </div>
 

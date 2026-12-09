@@ -19,7 +19,7 @@ import java.nio.charset.StandardCharsets;
 /**
  * 控制台登录过滤器：未登录访问任何页面一律 302 到 /login。
  *
- * <p>放行名单：/login、/logout、静态资源 /css/**、favicon。
+ * <p>放行名单：/login、/logout、静态资源 /css/**、/js/**、favicon。
  * WebSocket 握手（/ws/remote/**）也是 HTTP GET，浏览器同源握手会自动带
  * Session Cookie，登录后即可正常建立。
  *
@@ -34,7 +34,7 @@ public class AuthFilter implements Filter {
     /** Session 里标记已登录的属性名 */
     public static final String SESSION_KEY = "authUser";
 
-    private static final String[] PUBLIC_PATHS = {"/login", "/logout", "/css/", "/favicon.ico"};
+    private static final String[] PUBLIC_PATHS = {"/login", "/logout", "/css/", "/js/", "/favicon.ico"};
 
     private final ScroffProperties props;
 
