@@ -541,6 +541,26 @@ h2 { font-size: 17px; margin: 30px 0 12px; color: #334155; }
     transition: border-color .15s ease, box-shadow .15s ease;
 }
 .filter-form input[type="datetime-local"] { width: 195px; }
+/* 时间筛选框：容纳 yyyy-MM-dd HH:mm 完整显示 */
+.filter-form #fFrom, .filter-form #fTo { width: 185px; }
+
+/* flatpickr 日历主题适配 */
+.flatpickr-calendar {
+    border-radius: 10px;
+    border: 1px solid var(--c-border);
+    box-shadow: 0 10px 30px -8px rgba(15, 23, 42, .18);
+    font-family: inherit;
+    font-size: 13px;
+}
+.flatpickr-day.selected,
+.flatpickr-day.selected:hover,
+.flatpickr-months .flatpickr-month svg { fill: var(--c-primary); }
+.flatpickr-day.selected { background: var(--c-primary); border-color: var(--c-primary); }
+.flatpickr-day.selected:hover { background: #4338ca; }
+.flatpickr-day.today { border-color: var(--c-primary); }
+.flatpickr-time input:hover,
+.flatpickr-time .flatpickr-time-separator:hover,
+.flatpickr-time .flatpickr-am-pm:hover { background: #eef2ff; }
 .filter-form input:focus,
 .filter-form select:focus {
     outline: none;

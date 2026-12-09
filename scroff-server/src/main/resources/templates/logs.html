@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{_layout :: head('执行日志')}"></head>
+<link rel="stylesheet" href="/css/vendor/flatpickr.min.css">
 <body>
 
 <nav th:replace="~{_layout :: navbar('logs')}"></nav>
@@ -40,11 +41,11 @@
         </div>
         <div class="filter-item">
             <label for="fFrom">时间从</label>
-            <input type="datetime-local" id="fFrom" name="startTime" th:value="${fromStr}"/>
+            <input type="text" id="fFrom" name="startTime" th:value="${fromStr}" placeholder="2026-12-09 07:55" autocomplete="off"/>
         </div>
         <div class="filter-item">
             <label for="fTo">时间到</label>
-            <input type="datetime-local" id="fTo" name="endTime" th:value="${toStr}"/>
+            <input type="text" id="fTo" name="endTime" th:value="${toStr}" placeholder="2026-12-09 07:55" autocomplete="off"/>
         </div>
         <div class="filter-item">
             <label for="fAction">动作</label>
@@ -133,5 +134,29 @@
 </main>
 
 <footer th:replace="~{_layout :: footer}"></footer>
+
+<!-- 时间筛选：flatpickr 日历（本地化，所有浏览器统一显示 yyyy-MM-dd HH:mm） -->
+<script src="/js/vendor/flatpickr.min.js"></script>
+<script src="/js/vendor/flatpickr-zh.js"></script>
+<script>
+    flatpickr('#fFrom', {
+        locale: 'zh',
+        enableTime: true,
+        dateFormat: 'Y-m-d H:i',
+        allowInput: true,
+        time_24hr: true,
+        minuteIncrement: 1,
+        maxDate: document.getElementById('fTo').value || undefined
+    });
+    flatpickr('#fTo', {
+        locale: 'zh',
+        enableTime: true,
+        dateFormat: 'Y-m-d H:i',
+        allowInput: true,
+        time_24hr: true,
+        minuteIncrement: 1,
+        minDate: document.getElementById('fFrom').value || undefined
+    });
+</script>
 </body>
 </html>

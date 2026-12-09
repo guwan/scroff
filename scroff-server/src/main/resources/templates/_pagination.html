@@ -5,7 +5,7 @@
 
   所有属性都由 PagerHelper.prepare() 一次性注入，fragment 只做简单取值。
 -->
-<html xmlns:th="http://www.thymeleaf.org" th:fragment="pager(page, baseUrl)">
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:fragment="pager(page, baseUrl)">
 <body>
 
 <div class="pager" th:if="${page != null and page.totalPages > 1}">

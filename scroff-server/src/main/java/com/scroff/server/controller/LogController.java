@@ -77,8 +77,8 @@ public class LogController {
         model.addAttribute("ip", ipN);
         model.addAttribute("category", c);
         model.addAttribute("location", l);
-        model.addAttribute("fromStr", from != null ? from.toString() : null);
-        model.addAttribute("toStr", to != null ? to.toString() : null);
+        model.addAttribute("fromStr", from != null ? FORMAT.format(from) : null);
+        model.addAttribute("toStr", to != null ? FORMAT.format(to) : null);
         model.addAttribute("hasFilter", deviceId != null || scheduleId != null || dn != null || act != null
                 || ipN != null || c != null || l != null || from != null || to != null);
         return "logs";
@@ -100,13 +100,17 @@ public class LogController {
         }
     }
 
-    /** 解析 datetime-local 提交的时间（yyyy-MM-ddTHH:mm[:ss]），非法值忽略 */
+    /** 解析时间筛选参数：支持 "yyyy-MM-dd HH:mm[:ss]"（flatpickr）与 "yyyy-MM-ddTHH:mm[:ss]"（ISO），非法值忽略 */
     private static LocalDateTime parseDateTime(String s) {
         if (s == null || s.isBlank()) return null;
         try {
-            return LocalDateTime.parse(s.trim());
+            return LocalDateTime.parse(s.trim().replace(' ', 'T'));
         } catch (DateTimeParseException e) {
             return null;
         }
     }
+
+    /** 回显格式：yyyy-MM-dd HH:mm（与 flatpickr 的 dateFormat 一致） */
+    private static final java.time.format.DateTimeFormatter FORMAT =
+            java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 }
